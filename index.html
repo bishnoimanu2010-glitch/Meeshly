@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#FF6B35">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>MyShop Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{primary:'#FF6B35',ink:'#2D3748'},fontFamily:{sans:['Hind','system-ui','sans-serif']}}}}</script>
+<style type="text/tailwindcss">
+@layer components{
+.inp{@apply w-full p-3 border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/40}
+.btn{@apply bg-primary text-white py-3 px-4 rounded-xl font-semibold disabled:opacity-50 active:scale-95 transition}
+.btn-o{@apply border border-primary text-primary py-3 px-4 rounded-xl font-semibold active:scale-95 transition}
+.chip{@apply px-3 py-1.5 border border-gray-200 rounded-full text-sm bg-white whitespace-nowrap}
+.sel{@apply bg-primary text-white border-primary}
+}
+</style>
+<!--
+FIRESTORE RULES (Firebase console > Firestore > Rules mein paste karein):
+rules_version='2'; service cloud.firestore { match /databases/{db}/documents {
+  function admin(){ return request.auth!=null && request.auth.token.email in ['bishnoimanu2010@gmail.com','mkstarbishnoi@gmail.com']; }
+  match /products/{id}   { allow read: if true; allow write: if request.auth!=null && admin(); }
+  match /users/{u}       { allow read: if request.auth.uid==u || admin();
+                           allow create: if request.auth.uid==u && request.resource.data.role=='user';
+                           allow update: if request.auth.uid==u && request.resource.data.role==resource.data.role; }
+  match /users/{u}/cart/{c} { allow read, write: if request.auth.uid==u; }
+  match /orders/{o}      { allow create: if request.auth.uid==request.resource.data.userId;
+                           allow read: if request.auth.uid==resource.data.userId || admin();
+                           allow update: if admin(); }
+}}
+Admin sirf upar likhe do Email hain (ADMINS list + rules). Dono pehle Sign up karein.
+-->
+</head>
+<body class="bg-gray-100 text-ink font-sans">
+<div id="app" class="max-w-md mx-auto min-h-screen bg-gray-50 pb-24"></div>
+<nav id="nav" class="hidden fixed bottom-0 inset-x-0 max-w-md mx-auto bg-white border-t flex justify-around py-2 z-40"></nav>
+<div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 bg-ink text-white px-4 py-2 rounded-full text-sm z-[60] opacity-0 transition-opacity pointer-events-none"></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,serverTimestamp,writeBatch,arrayUnion} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app=initializeApp({apiKey:"AIzaSyD88v0s_E8fm41so4nW5h-_L5GCfUOpeE0",authDomain:"my-shop-ankit-wali.firebaseapp.com",projectId:"my-shop-ankit-wali",storageBucket:"my-shop-ankit-wali.firebasestorage.app",messagingSenderId:"145917914661",appId:"1:145917914661:web:8dfaae330f2db2abf1d9cc"});
+const CLOUDINARY={cloudName:"asr33kyg",uploadPreset:"ml_default"};
+const auth=getAuth(app),db=getFirestore(app);
+
+// ---------- helpers ----------
+const $=s=>document.querySelector(s);
+const fmt=n=>'₹'+Number(n||0).toLocaleString('en-IN');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const im=p=>p.img||p.image||'';
+const price=p=>p.salePrice&&p.salePrice<p.price?p.salePrice:p.price;
+const secs=x=>x.createdAt?.seconds||0;
+const S={user:null,me:null,products:[],cart:[],orders:[],all:[],page:'home',tab:'products',cat:'All',q:'',unsubs:[],adm:false};
+let mode='login';
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,2400)};
+const closeModal=()=>$('#modal')?.remove();
+const modal=h=>{closeModal();const d=document.createElement('div');d.id='modal';d.className='fixed inset-0 z-50 bg-black/50 flex items-end justify-center';
+d.innerHTML=`<div class="bg-white w-full max-w-md rounded-t-3xl max-h-[92vh] overflow-y-auto p-5 relative"><button onclick="closeModal()" aria-label="Close" class="absolute right-4 top-2 text-3xl text-gray-400">×</button>${h}</div>`;
+d.onclick=e=>{if(e.target===d)closeModal()};document.body.appendChild(d)};
+const sub=(q,fn)=>S.unsubs.push(onSnapshot(q,fn,e=>console.error(e.code)));
+const total=()=>S.cart.reduce((s,c)=>s+c.price*c.qty,0);
+const ADMINS=['bishnoimanu2010@gmail.com','mkstarbishnoi@gmail.com'];
+const isAdmin=()=>ADMINS.includes((S.user?.email||'').toLowerCase());
+const uname=()=>S.me?.name||(S.user?.email||'User').split('@')[0];
+
+// ---------- auth ----------
+function authPage(){
+$('#nav').classList.add('hidden');
+$('#app').innerHTML=`<div class="p-6 pt-20"><h1 class="text-4xl font-bold text-primary text-center">MyShop Pro</h1>
+<p class="text-center text-gray-500 mt-1 mb-8">${mode==='login'?'अपने खाते में लॉगिन करें':'नया खाता बनाएँ'}</p>
+<div class="space-y-3">${mode==='signup'?'<input id="n" placeholder="आपका नाम" class="inp">':''}
+<input id="e" type="email" placeholder="Email" class="inp"><input id="p" type="password" placeholder="Password (कम से कम 6 अक्षर)" class="inp">
+<button class="btn w-full" onclick="doAuth()">${mode==='login'?'Login':'Sign up'}</button>
+<button class="w-full text-primary font-medium py-2" onclick="setMode('${mode==='login'?'signup':'login'}')">${mode==='login'?'नया खाता बनाएँ':'पहले से खाता है? Login'}</button></div></div>`}
+window.setMode=m=>{mode=m;authPage()};
+window.doAuth=async()=>{const e=$('#e').value.trim(),p=$('#p').value;
+if(!e||p.length<6)return toast('Email और 6+ अक्षर का password डालें');
+try{if(mode==='login')await signInWithEmailAndPassword(auth,e,p);
+else{const c=await createUserWithEmailAndPassword(auth,e,p);await setDoc(doc(db,'users',c.user.uid),{name:$('#n').value.trim()||'User',email:e,role:'user',addresses:[],createdAt:serverTimestamp()})}}
+catch(x){toast((x.code||'error').replace('auth/','').replace(/-/g,' '))}};
+window.logout=()=>signOut(auth);
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+onAuthStateChanged(auth,u=>{
+S.unsubs.forEach(f=>f());S.unsubs=[];S.user=u;S.me=null;S.adm=false;S.mk=0;S.page='home';
+if(!u)return authPage();
+sub(doc(db,'users',u.uid),s=>{if(!s.exists()&&!S.mk){S.mk=1;setDoc(doc(db,'users',u.uid),{email:u.email||'',role:'user',addresses:[],createdAt:serverTimestamp()},{merge:true}).catch(()=>{})}
+S.me=s.exists()?s.data():{role:'user',addresses:[]};
+if(isAdmin()&&!S.adm){S.adm=true;sub(collection(db,'orders'),s=>{S.all=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>secs(b)-secs(a));render()})}render()});
+sub(collection(db,'products'),s=>{S.products=s.docs.map(d=>({id:d.id,...d.data()}));render()});
+sub(collection(db,'users',u.uid,'cart'),s=>{S.cart=s.docs.map(d=>({id:d.id,...d.data()}));render()});
+sub(query(collection(db,'orders'),where('userId','==',u.uid)),s=>{S.orders=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>secs(b)-secs(a));render()});
+});
+
+// ---------- layout ----------
+window.nav=p=>{S.page=p;render();scrollTo(0,0)};
+function render(){
+if(!S.user||!S.me)return;
+if(S.page==='admin'&&!isAdmin())S.page='home';
+const items=[['home','🏠','Home'],['cart','🛒','Cart'],['orders','📦','Orders'],['account','👤','Account']];
+$('#nav').classList.remove('hidden');
+$('#nav').innerHTML=items.map(([k,i,l])=>`<button onclick="nav('${k}')" class="flex flex-col items-center text-xs px-3 ${S.page===k?'text-primary font-semibold':'text-gray-500'}"><span class="text-xl relative">${i}${k==='cart'&&S.cart.length?`<b class="absolute -top-1 -right-3 bg-primary text-white rounded-full text-[10px] px-1.5">${S.cart.reduce((s,c)=>s+c.qty,0)}</b>`:''}</span>${l}</button>`).join('');
+$('#app').innerHTML=({home,cart,orders,account,admin})[S.page]();
+if(S.page==='home')renderGrid();
+}
+const head=t=>`<h1 class="text-xl font-bold px-4 pt-5 pb-3">${t}</h1>`;
+const empty=(i,t)=>`<div class="text-center text-gray-400 py-20 px-6"><div class="text-5xl mb-2">${i}</div>${t}</div>`;
+
+// ---------- home ----------
+const cats=()=>['All',...new Set(S.products.filter(p=>p.isActive!==false).map(p=>p.category).filter(Boolean))];
+function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded-b-3xl"><p class="text-sm opacity-90">नमस्ते ${esc(uname())}</p><h1 class="text-2xl font-bold mb-3">MyShop Pro</h1>
+<input value="${esc(S.q)}" oninput="setQ(this.value)" placeholder="प्रोडक्ट खोजें…" class="w-full p-3 rounded-xl text-ink focus:outline-none"></div>
+<div class="flex gap-2 overflow-x-auto px-4 py-3">${cats().map(c=>`<button onclick="setCat(this.dataset.c)" data-c="${esc(c)}" class="chip ${S.cat===c?'sel':''}">${esc(c)}</button>`).join('')}</div>
+<div id="grid" class="grid grid-cols-2 gap-3 px-4"></div>`}
+function renderGrid(){const g=$('#grid');if(!g)return;
+const l=S.products.filter(p=>p.isActive!==false&&(S.cat==='All'||p.category===S.cat)&&(p.name||'').toLowerCase().includes(S.q.toLowerCase())).sort((a,b)=>secs(b)-secs(a));
+g.innerHTML=l.length?l.map(p=>`<button onclick="openProduct('${p.id}')" class="bg-white rounded-2xl overflow-hidden shadow-sm text-left active:scale-95 transition">
+<img src="${esc(im(p))}" alt="" loading="lazy" class="w-full h-36 object-cover bg-gray-100" onerror="this.style.visibility='hidden'">
+<div class="p-3"><p class="text-sm font-medium truncate">${esc(p.name)}</p><p class="font-bold text-primary">${fmt(price(p))} ${price(p)<p.price?`<s class="text-xs font-normal text-gray-400">${fmt(p.price)}</s>`:''}</p></div></button>`).join(''):`<div class="col-span-2">${empty('🛍️',S.products.length?'कोई प्रोडक्ट नहीं मिला':'अभी कोई प्रोडक्ट नहीं है')}</div>`}
+window.setQ=v=>{S.q=v;renderGrid()};
+window.setCat=c=>{S.cat=c;render()};
+
+window.openProduct=id=>{const p=S.products.find(x=>x.id===id);if(!p)return;const v=p.variants||[];
+modal(`<img src="${esc(im(p))}" alt="" class="w-full h-56 object-cover rounded-2xl mb-3 bg-gray-100"><h2 class="text-xl font-bold pr-6">${esc(p.name)}</h2>
+<p class="text-primary text-2xl font-bold">${fmt(price(p))}</p><p class="text-sm text-gray-600 my-2">${esc(p.description)}</p>
+${v.length?`<p class="font-medium mt-3">विकल्प चुनें</p><div class="flex flex-wrap gap-2 my-2">${v.map((x,i)=>`<label class="chip cursor-pointer"><input type="radio" name="var" value="${i}" ${i===0?'checked':''} class="mr-1">${esc(x.name)} (${fmt(x.price)})</label>`).join('')}</div>`:''}
+<div class="flex gap-2 mt-4"><button class="btn-o flex-1" onclick="addCart('${id}')">Add to cart</button><button class="btn flex-1" onclick="addCart('${id}',1)">Buy now</button></div>`)};
+window.addCart=async(id,go)=>{const p=S.products.find(x=>x.id===id),r=document.querySelector('input[name=var]:checked'),v=r?p.variants[+r.value]:null;
+const cid=id+'_'+(v?r.value:'x'),ex=S.cart.find(c=>c.id===cid),ref=doc(db,'users',S.user.uid,'cart',cid);
+try{ex?await updateDoc(ref,{qty:ex.qty+1}):await setDoc(ref,{productId:id,name:p.name,img:im(p),price:v?.price??price(p),qty:1,variantName:v?.name||'',addedAt:serverTimestamp()});
+closeModal();toast('Cart में जुड़ गया');if(go)nav('cart')}catch(e){toast('Error: '+e.code)}};
+
+// ---------- cart & checkout ----------
+function cart(){if(!S.cart.length)return head('My Cart')+empty('🛒','आपका cart खाली है');
+return head('My Cart')+`<div class="px-4 space-y-3">${S.cart.map(c=>`<div class="bg-white rounded-2xl p-3 flex gap-3"><img src="${esc(c.img)}" alt="" class="w-20 h-20 rounded-xl object-cover bg-gray-100" onerror="this.style.visibility='hidden'">
+<div class="flex-1 min-w-0"><p class="font-medium truncate">${esc(c.name)}</p>${c.variantName?`<p class="text-xs text-gray-500">${esc(c.variantName)}</p>`:''}<p class="text-primary font-bold">${fmt(c.price)}</p>
+<div class="flex items-center gap-3 mt-1"><button class="chip w-8" onclick="qty('${c.id}',-1)" aria-label="कम करें">−</button><b>${c.qty}</b><button class="chip w-8" onclick="qty('${c.id}',1)" aria-label="बढ़ाएँ">+</button></div></div></div>`).join('')}
+<div class="bg-white rounded-2xl p-4 flex justify-between text-lg font-bold"><span>Total</span><span class="text-primary">${fmt(total())}</span></div>
+<button class="btn w-full" onclick="checkout()">Checkout</button></div>`}
+window.qty=async(id,d)=>{const c=S.cart.find(x=>x.id===id),n=c.qty+d,r=doc(db,'users',S.user.uid,'cart',id);try{n<1?await deleteDoc(r):await updateDoc(r,{qty:n})}catch(e){toast('Error: '+e.code)}};
+window.checkout=()=>{const a=S.me.addresses||[];
+modal(`<h2 class="text-xl font-bold mb-3">Checkout</h2><p class="font-medium mb-2">डिलीवरी का पता</p>
+${a.map((x,i)=>`<label class="flex gap-2 p-3 border rounded-xl mb-2"><input type="radio" name="addr" value="${i}" ${i===0?'checked':''}><div class="text-sm"><b>${esc(x.name)}</b> (${esc(x.phone)})<br>${esc(x.line)}, ${esc(x.city)}, ${esc(x.state)} - ${esc(x.pin)}</div></label>`).join('')||'<p class="text-sm text-gray-500 mb-2">पहले एक पता जोड़ें</p>'}
+<button class="text-primary font-medium mb-4" onclick="addrForm(1)">+ नया पता जोड़ें</button>
+<p class="p-3 border rounded-xl text-sm">💵 Cash on Delivery (सामान मिलने पर भुगतान)</p>
+<div class="flex justify-between font-bold text-lg my-4"><span>Total</span><span class="text-primary">${fmt(total())}</span></div>
+<button class="btn w-full" onclick="place()">Place order</button>`)};
+window.addrForm=back=>modal(`<h2 class="text-xl font-bold mb-3">नया पता</h2><div class="space-y-2">
+${[['an','पूरा नाम'],['ap','फ़ोन नंबर'],['al','मकान/फ़्लैट, इलाका'],['ac','शहर'],['as','राज्य'],['apin','पिनकोड']].map(([i,p])=>`<input id="${i}" placeholder="${p}" class="inp">`).join('')}
+<button class="btn w-full" onclick="saveAddr(${back})">Save address</button></div>`);
+window.saveAddr=async back=>{const g=i=>$('#'+i).value.trim(),a={name:g('an'),phone:g('ap'),line:g('al'),city:g('ac'),state:g('as'),pin:g('apin')};
+if(Object.values(a).some(x=>!x))return toast('सभी जानकारी भरें');
+if(!/^\d{10}$/.test(a.phone))return toast('फ़ोन नंबर 10 अंकों का होना चाहिए');
+try{await setDoc(doc(db,'users',S.user.uid),{addresses:arrayUnion(a)},{merge:true});toast('पता सेव हो गया');back?checkout():closeModal()}catch(e){toast('Error: '+e.code)}};
+window.place=async()=>{const r=document.querySelector('input[name=addr]:checked');if(!r)return toast('डिलीवरी का पता चुनें');if(!S.cart.length)return;
+const b=writeBatch(db),o=doc(collection(db,'orders'));
+b.set(o,{userId:S.user.uid,userName:uname(),userEmail:S.user.email||'',items:S.cart.map(c=>({productId:c.productId,name:c.name,img:c.img,price:c.price,qty:c.qty,variantName:c.variantName||''})),totalAmount:total(),shippingAddress:S.me.addresses[+r.value],paymentMethod:'cod',paymentStatus:'pending',orderStatus:'placed',createdAt:serverTimestamp()});
+S.cart.forEach(c=>b.delete(doc(db,'users',S.user.uid,'cart',c.id)));
+try{await b.commit();closeModal();toast('ऑर्डर हो गया ✅');nav('orders')}catch(e){toast('ऑर्डर नहीं हुआ: '+e.code)}};
+
+// ---------- orders & account ----------
+const stat={placed:'bg-blue-100 text-blue-700',confirmed:'bg-indigo-100 text-indigo-700',shipped:'bg-amber-100 text-amber-700',delivered:'bg-green-100 text-green-700',cancelled:'bg-red-100 text-red-700'};
+const when=o=>o.createdAt?new Date(o.createdAt.seconds*1000).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'अभी';
+const items=o=>o.items.map(i=>`${esc(i.name)}${i.variantName?' ('+esc(i.variantName)+')':''} × ${i.qty}`).join('<br>');
+function orders(){if(!S.orders.length)return head('My Orders')+empty('📦','अभी कोई ऑर्डर नहीं है');
+return head('My Orders')+`<div class="px-4 space-y-3">${S.orders.map(o=>`<div class="bg-white rounded-2xl p-4"><div class="flex justify-between items-center mb-2"><span class="text-xs text-gray-400">#${o.id.slice(0,8).toUpperCase()} · ${when(o)}</span><span class="text-xs px-2 py-0.5 rounded-full ${stat[o.orderStatus]||''}">${esc(o.orderStatus)}</span></div>
+<p class="text-sm">${items(o)}</p><p class="font-bold text-primary mt-2">${fmt(o.totalAmount)} <span class="text-xs font-normal text-gray-500">डिलीवरी पर भुगतान</span></p></div>`).join('')}</div>`}
+function account(){const a=S.me.addresses||[];
+return head('My Account')+`<div class="px-4 space-y-3"><div class="bg-white rounded-2xl p-4"><p class="font-bold text-lg">${esc(uname())}</p><p class="text-sm text-gray-500">${esc(S.user.email)}</p></div>
+<div class="bg-white rounded-2xl p-4"><p class="font-medium mb-2">मेरे पते</p>${a.map(x=>`<p class="text-sm text-gray-600 mb-2">${esc(x.name)}, ${esc(x.line)}, ${esc(x.city)} - ${esc(x.pin)}</p>`).join('')||'<p class="text-sm text-gray-400 mb-2">कोई पता सेव नहीं है</p>'}<button class="text-primary font-medium" onclick="addrForm(0)">+ नया पता जोड़ें</button></div>
+${isAdmin()?'<button class="btn w-full" onclick="nav(\'admin\')">Admin panel खोलें</button>':''}
+<button class="btn-o w-full" onclick="logout()">Logout</button></div>`}
+
+// ---------- admin ----------
+function admin(){const tab=k=>`<button onclick="S.tab='${k}';render()" class="chip ${S.tab===k?'sel':''}">${k==='products'?'Products':'Orders ('+S.all.length+')'}</button>`;
+return head('Admin panel')+`<div class="flex gap-2 px-4 mb-3">${tab('products')}${tab('orders')}</div>`+(S.tab==='products'?`<div class="px-4 space-y-2"><button class="btn w-full" onclick="productForm()">+ नया प्रोडक्ट</button>
+${S.products.map(p=>`<div class="bg-white rounded-2xl p-3 flex gap-3 items-center ${p.isActive===false?'opacity-50':''}"><img src="${esc(im(p))}" alt="" class="w-14 h-14 rounded-xl object-cover bg-gray-100" onerror="this.style.visibility='hidden'">
+<div class="flex-1 min-w-0"><p class="font-medium truncate">${esc(p.name)}</p><p class="text-sm text-primary">${fmt(price(p))}</p></div>
+<div class="flex flex-col gap-1 text-xs"><button class="chip" onclick="productForm('${p.id}')">Edit</button><button class="chip" onclick="toggleP('${p.id}',${p.isActive===false})">${p.isActive===false?'Show':'Hide'}</button><button class="chip text-red-600" onclick="delP('${p.id}')">Delete</button></div></div>`).join('')}</div>`
+:`<div class="px-4 space-y-3">${S.all.map(o=>`<div class="bg-white rounded-2xl p-4 text-sm"><div class="flex justify-between mb-1"><b>#${o.id.slice(0,8).toUpperCase()}</b><span class="text-gray-400">${when(o)}</span></div>
+<p>${esc(o.userName)} · ${esc(o.shippingAddress?.phone)}</p><p class="text-gray-500">${esc(o.shippingAddress?.line)}, ${esc(o.shippingAddress?.city)} - ${esc(o.shippingAddress?.pin)}</p>
+<p class="my-2">${items(o)}</p><div class="flex justify-between items-center"><b class="text-primary">${fmt(o.totalAmount)}</b>
+<select onchange="setStatus('${o.id}',this.value)" class="border rounded-lg p-1.5">${Object.keys(stat).map(s=>`<option ${o.orderStatus===s?'selected':''}>${s}</option>`).join('')}</select></div></div>`).join('')||empty('📭','अभी कोई ऑर्डर नहीं आया')}</div>`)}
+window.S=S;window.render=render;window.closeModal=closeModal;
+window.setStatus=async(id,s)=>{try{await updateDoc(doc(db,'orders',id),{orderStatus:s,...(s==='delivered'?{paymentStatus:'paid'}:{})});toast('Status बदल गया')}catch(e){toast('Error: '+e.code)}};
+window.toggleP=async(id,on)=>{try{await updateDoc(doc(db,'products',id),{isActive:on})}catch(e){toast('Error: '+e.code)}};
+window.delP=async id=>{if(confirm('यह प्रोडक्ट हमेशा के लिए हटाएँ?'))try{await deleteDoc(doc(db,'products',id));toast('हटा दिया')}catch(e){toast('Error: '+e.code)}};
+window.productForm=id=>{const p=S.products.find(x=>x.id===id)||{};const f=[['pn','नाम',p.name],['pp','कीमत (₹)',p.price],['ps','सेल कीमत (ज़रूरी नहीं)',p.salePrice||''],['pc','कैटेगरी',p.category],['pv','विकल्प, जैसे: Small:199, Large:299',(p.variants||[]).map(v=>v.name+':'+v.price).join(', ')]];
+modal(`<h2 class="text-xl font-bold mb-3">${id?'प्रोडक्ट बदलें':'नया प्रोडक्ट'}</h2><div class="space-y-2">${f.map(([i,l,v])=>`<input id="${i}" placeholder="${l}" value="${esc(v)}" class="inp" ${i==='pp'||i==='ps'?'inputmode="numeric"':''}>`).join('')}
+<textarea id="pd" placeholder="विवरण" class="inp" rows="3">${esc(p.description)}</textarea><input id="pimg" type="hidden" value="${esc(im(p))}">
+<label class="block text-sm text-gray-500">फ़ोटो ${im(p)?'(नई चुनें तो बदल जाएगी)':''}<input id="pf" type="file" accept="image/*" class="block mt-1"></label>
+<button id="sv" class="btn w-full" onclick="saveP('${id||''}')">Save product</button></div>`)};
+window.saveP=async id=>{const g=i=>$('#'+i).value.trim(),b=$('#sv');b.disabled=true;b.textContent='Saving…';
+try{let img=g('pimg');const file=$('#pf').files[0];
+if(file){const fd=new FormData();fd.append('file',file);fd.append('upload_preset',CLOUDINARY.uploadPreset);
+const j=await(await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY.cloudName}/image/upload`,{method:'POST',body:fd})).json();
+if(!j.secure_url)throw new Error(j.error?.message||'फ़ोटो अपलोड नहीं हुई');img=j.secure_url}
+const variants=g('pv').split(',').map(x=>x.split(':')).filter(x=>x[0].trim()&&+x[1]).map(x=>({name:x[0].trim(),price:+x[1]}));
+const d={name:g('pn'),price:+g('pp'),salePrice:+g('ps')||0,category:g('pc'),description:g('pd'),img,variants};
+if(!d.name||!(d.price>0))throw new Error('नाम और कीमत ज़रूरी हैं');
+id?await updateDoc(doc(db,'products',id),d):await addDoc(collection(db,'products'),{...d,isActive:true,createdAt:serverTimestamp()});
+closeModal();toast('सेव हो गया')}catch(e){toast(e.message||e.code);b.disabled=false;b.textContent='Save product'}};
+</script>
+</body>
+</html>
