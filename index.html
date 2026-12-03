@@ -166,7 +166,10 @@ b.set(o,{userId:S.user.uid,userName:uname(),userEmail:S.user.email||'',items:S.c
 S.cart.forEach(c=>b.delete(doc(db,'users',S.user.uid,'cart',c.id)));
 try{await b.commit();closeModal();toast('ऑर्डर हो गया ✅');nav('orders')}catch(e){toast('ऑर्डर नहीं हुआ: '+e.code)}};
 
-// ---------- orders & account ----------
+function settings() {
+return head('Settings') + '<div class="p-4"><h1 class="text-xl font-bold">Settings</h1><p>Settings page content.</p></div>';
+}
+  // ---------- orders & account ----------
 const stat={placed:'bg-blue-100 text-blue-700',confirmed:'bg-indigo-100 text-indigo-700',shipped:'bg-amber-100 text-amber-700',delivered:'bg-green-100 text-green-700',cancelled:'bg-red-100 text-red-700'};
 const when=o=>o.createdAt?new Date(o.createdAt.seconds*1000).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'अभी';
 const items=o=>o.items.map(i=>`${esc(i.name)}${i.variantName?' ('+esc(i.variantName)+')':''} × ${i.qty}`).join('<br>');
