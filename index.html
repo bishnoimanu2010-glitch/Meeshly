@@ -121,7 +121,7 @@ function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded
 <div class="flex gap-2 overflow-x-auto px-4 py-3">${cats().map(c=>`<button onclick="setCat(this.dataset.c)" data-c="${esc(c)}" class="chip ${S.cat===c?'sel':''}">${esc(c)}</button>`).join('')}</div>
 <div id="grid" class="grid grid-cols-2 gap-3 px-4"></div>`}
 function renderGrid(){const g=$('#grid');if(!g)return;
-const l=S.products.filter(p=>p.isActive!==false&&(S.cat==='All'||p.category===S.cat)&&(p.name||'').toLowerCase().includes(S.q.toLowerCase())).sort((a,b)=>secs(b)-secs(a));
+const l=S.products.filter(p=>p.isActive&&(S.cat==='All'||p.category===S.cat)&&(p.name||'').toLowerCase().includes(S.q.toLowerCase())).sort((a,b)=>secs(b)-secs(a));
 g.innerHTML=l.length?l.map(p=>`<button onclick="openProduct('${p.id}')" class="bg-white rounded-2xl overflow-hidden shadow-sm text-left active:scale-95 transition">
 <img src="${esc(im(p))}" alt="" loading="lazy" class="w-full h-36 object-cover bg-gray-100" onerror="this.style.visibility='hidden'">
 <div class="p-3"><p class="text-sm font-medium truncate">${esc(p.name)}</p><p class="font-bold text-primary">${fmt(price(p))} ${price(p)<p.price?`<s class="text-xs font-normal text-gray-400">${fmt(p.price)}</s>`:''}</p></div></button>`).join(''):`<div class="col-span-2">${empty('🛍️',S.products.length?'कोई प्रोडक्ट नहीं मिला':'अभी कोई प्रोडक्ट नहीं है')}</div>`}
