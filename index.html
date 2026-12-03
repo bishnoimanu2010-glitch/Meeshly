@@ -58,7 +58,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const im=p=>p.img||p.image||'';
 const price=p=>p.salePrice&&p.salePrice<p.price?p.salePrice:p.price;
 const secs=x=>x.createdAt?.seconds||0;
-const S={user:null,me:null,products:[],cart:[],orders:[],all:[],page:'home',tab:'products',cat:'All',q:'',unsubs:[],adm:false};
+const S={user:{name:'',phone:'',email:'',lang:'hi'},me:{name:'',phone:'',email:'',lang:'hi'},products:[],cart:[],orders:[],page:'login'};
 let mode='login';
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,2400)};
 const closeModal=()=>$('#modal')?.remove();
