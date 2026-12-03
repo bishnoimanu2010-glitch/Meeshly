@@ -105,7 +105,7 @@ window.nav=p=>{S.page=p;render();scrollTo(0,0)};
 function render(){
 if(!S.user||!S.me)return;
 if(S.page==='admin'&&!isAdmin())S.page='home';
-const items=[['home','🏠','Home'],['cart','🛒','Cart'],['orders','📦','Orders'],['settings','⚙️','setting'],['account','👤','Account']];
+const items=[['home','🏠','Home'],['cart','🛒','Cart'],['orders','📦','Orders'],['settings','⚙️','Setting'],['account','👤','Account']];
 $('#nav').classList.remove('hidden');
 $('#nav').innerHTML=items.map(([k,i,l])=>`<button onclick="nav('${k}')" class="flex flex-col items-center text-xs px-3 ${S.page===k?'text-primary font-semibold':'text-gray-500'}"><span class="text-xl relative">${i}${k==='cart'&&S.cart.length?`<b class="absolute -top-1 -right-3 bg-primary text-white rounded-full text-[10px] px-1.5">${S.cart.reduce((s,c)=>s+c.qty,0)}</b>`:''}</span>${l}</button>`).join('');
 $('#app').innerHTML=({home,cart,orders,settings,account,admin})[S.page]();
