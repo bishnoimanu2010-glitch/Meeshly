@@ -120,8 +120,7 @@ function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded
 <input value="${esc(S.q)}" oninput="setQ(this.value)" placeholder="प्रोडक्ट खोजें…" class="w-full p-3 rounded-xl text-ink focus:outline-none"></div>
 <div class="flex gap-2 overflow-x-auto px-4 py-3">${cats().map(c=>`<button onclick="setCat(this.dataset.c)" data-c="${esc(c)}" class="chip ${S.cat===c?'sel':''}">${esc(c)}</button>`).join('')}</div>
 <div id="grid" class="grid grid-cols-2 gap-3 px-4"></div>`}
-function renderGrid(){const g=$('#grid');if(!g)return;
-const l=S.products.filter(p=>(!p.isActive||p.isActive==='true')&&(S.cat==='All'||p.category===S.cat));
+function renderGrid(){const g=$('#grid');if(!g)return
 g.innerHTML=l.length?l.map(p=>`<button onclick="openProduct('${p.id}')"><img src="${esc(p.im())}" alt="" loading="lazy" class="w-full h-56 object-cover"><div class="p-3"><p class="text-sm font-medium truncate">${esc(p.name)}</p><p class="font-bold">${fmt(p.price)}</p></div>`).join('') : empty(g, 'कोई प्रोडक्ट नहीं मिला');
 window.setQ=v=>{S.q=v;renderGrid()};
 window.setCat=c=>{S.cat=c;renderGrid()};
