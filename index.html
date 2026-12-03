@@ -196,7 +196,7 @@ window.delP=async id=>{if(confirm('यह प्रोडक्ट हमेश�
 window.productForm=id=>{const p=S.products.find(x=>x.id===id)||{};const f=[['pn','नाम',p.name],['pp','कीमत (₹)',p.price],['ps','सेल कीमत (ज़रूरी नहीं)',p.salePrice||''],['pc','कैटेगरी',p.category],['pv','विकल्प, जैसे: Small:199, Large:299',(p.variants||[]).map(v=>v.name+':'+v.price).join(', ')]];
 modal(`<h2 class="text-xl font-bold mb-3">${id?'प्रोडक्ट बदलें':'नया प्रोडक्ट'}</h2><div class="space-y-2">${f.map(([i,l,v])=>`<input id="${i}" placeholder="${l}" value="${esc(v)}" class="inp" ${i==='pp'||i==='ps'?'inputmode="numeric"':''}>`).join('')}
 <textarea id="pd" placeholder="विवरण" class="inp" rows="3">${esc(p.description)}</textarea><input id="pimg" type="hidden" value="${esc(im(p))}">
-<label class="block text-sm text-gray-500">फ़ोटो ${im(p)?'(नई चुनें तो बदल जाएगी)':''}<input id="pf" type="file" accept="image/*" class="block mt-1"></label>
+<label class="block text-sm text-gray-500">फ़ोटो ${im(p)?'(नई चुनें तो बदल जाएगी)':''}<input id="pf" type="file" accept= multiple "image/*" class="block mt-1"></label>
 <button id="sv" class="btn w-full" onclick="saveP('${id||''}')">Save product</button></div>`)};
 window.saveP=async id=>{const g=i=>$('#'+i).value.trim(),b=$('#sv');b.disabled=true;b.textContent='Saving…';
 try{let img=g('pimg');const file=$('#pf').files[0];
