@@ -1,1 +1,2453 @@
 
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#FF6B35">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MyShop Pro">
+  <title>MyShop Pro</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: { primary: '#FF6B35', secondary: '#2D3748' } } } }
+  </script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script type="module">
+    // ==================== 1️⃣ Firebase Config ==========================
+    const firebaseConfig = {
+      apiKey: "AIzaSyD88v0s_E8fm41so4nW5h-_L5GCfUOpeE0",
+      authDomain: "my-shop-ankit-wali.firebaseapp.com",
+      projectId: "my-shop-ankit-wali",
+      storageBucket: "my-shop-ankit-wali.firebasestorage.app",
+      messagingSenderId: "145917914661",
+      appId: "1:145917914661:web:8dfaae330f2db2abf1d9cc",
+      measurementId: "G-B23XJGTY60"
+    };
+
+    // ☁️ 2️⃣ Cloudinary Config (Unsigned Preset)
+    const CLOUDINARY = {
+      cloudName: "asr33kyg",   // <-- अपना Cloudinary Cloud Name
+      uploadPreset: "ml_default"   // <-- Cloudinary में Unsigned Preset का नाम
+    };
+
+    // ==================== 3️⃣ Firebase Init =========================
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // ==================== 4️⃣ Global State =========================
+    const State = {
+      user: null,
+      userData: null,
+      isAdmin: false,
+      products: [],      // all products (admin can edit)
+      categories: [],      // categories (admin can edit)
+      cart: [],          // cart items (real‑time)
+      orders: [],        // orders (real‑time)
+      unsubscribeAuth: null,
+      unsubscribeProducts: null,
+      unsubscribeCart: null,
+      unsubscribeCategories: null,
+      unsubscribeOrders: null,
+      unsubscribeUsers: null,
+      currentPage: 'home',
+      currentAdminTab: 'products',
+      editingProductId: null,
+      imageFile: null,
+      searchQuery: '',
+      currentCategory: 'All',
+      selectedVariant: null
+    };
+
+    // ==================== 5️⃣ Firebase Auth Listener =========================
+    State.unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      $('#loader').style.display = 'none';
+      if (user) {
+        State.user = user;
+        const userSnap = await getDoc(doc(db, 'users', u.uid));
+        uData = uSnap.exists() ? uSnap.data() : { name: 'Guest', role: 'user' };
+        if (!uSnap.exists() || u.isAnonymous) {
+          await setDoc(doc(db, 'users', u.uid), {
+            name: uData.name || 'Guest',
+            email: u.email || '',
+            role: 'user',
+            createdAt: serverTimestamp()
+          }, { merge: true });
+        }
+        isAdm = uData.role === 'admin';
+        initApp();
+      } else {
+        State.user = null;
+        uData = null;
+        isAdm = false;
+        showAuthPages();
+      }
+    };
+
+    // ==================== 6️⃣ Init App ==========================
+    function initApp() {
+      hideAuthPages();
+      $('#main').classList.remove('hidden');
+      if (isAdm) {
+        showAdminLayout();
+        listenAdminData();
+      } else {
+        showUserLayout();
+        listenUserData();
+      }
+    }
+
+    function showAuthPages() {
+      $('#authPages').classList.remove('hidden');
+      $('#main').classList.add('hidden');
+    }
+    function hideAuthPages() { $('#authPages').classList.add('hidden'); }
+
+    function showUserLayout() {
+      $('#bottomNav').classList.remove('hidden');
+      $('#topBar').classList.remove('hidden');
+      $('#adminTopBar').classList.add('hidden');
+      $('#adminContent').classList.add('hidden');
+      $('#pageContent').classList.remove('hidden');
+    }
+
+    function showAdminLayout() {
+      $('#bottomNav').classList.add('hidden');
+      $('#topBar').classList.add('hidden');
+      $('#adminTopBar').classList.remove('hidden');
+      $('#adminContent').classList.remove('hidden');
+      $('#pageContent').classList.add('hidden');
+    }
+
+    // ==================== 7️⃣ Real‑time Listeners =========================
+    // Products (real‑time)
+    function listenProducts() {
+      if (State.unsubscribeProducts) State.unsubscribeProducts();
+      State.unsubscribeProducts = onSnapshot(
+        query(collection(db, 'products'), where('isActive', '==', true), orderBy('createdAt', 'desc')),
+        (snap) => {
+          State.products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (state.pg === 'home' || state.pg === 'categories') renderHomePage();
+      });
+    }
+
+    function loadCategories() {
+      if (State.unsubscribeCategories) State.unsubscribeCategories();
+      State.unsubscribeCategories = onSnapshot(
+        query(collection(db, 'categories'), where('isActive', '==', true), orderBy('order')),
+        (snap) => {
+          State.categories = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (state.pg === 'categories') renderCategoriesPage();
+          renderCategoryFilter(); // Home page filter chips
+      });
+    }
+
+    function loadCart() {
+      if (!user) return;
+      if (State.unsubscribeCart) State.unsubscribeCart();
+      State.unsubscribeCart = onSnapshot(
+        query(collection(db, 'users', user.uid, 'cart'), orderBy('addedAt', 'desc')),
+        (snap) => {
+          State.cart = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          updateCartBadge();
+          if (state.pg === 'cart') renderCartPage();
+      });
+    }
+
+    function loadOrders() {
+      if (!user) return;
+      onSnapshot(query(collection(db, 'orders'), where('uid', '==', user.uid), orderBy('createdAt', 'desc')), (snap) => {
+        orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (state.pg === 'orders') renderOrdersPage();
+      });
+    }
+
+    function loadAdminProducts() {
+      if (isAdm) {
+        if (State.unsubscribeProducts) State.unsubscribeProducts();
+        State.unsubscribeProducts = onSnapshot(query(collection(db, 'products')), (snap) => {
+          State.products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (state.adminTab === 'products') renderAdminProducts();
+        });
+      }
+    }
+
+    function loadAdminCategories() {
+      if (isAdm) {
+        if (State.unsubscribeCategories) State.unsubscribeCategories();
+        State.unsubscribeCategories = onSnapshot(query(collection(db, 'categories')), (snap) => {
+          State.categories = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (state.adminTab === 'categories') renderAdminCategories();
+        });
+      }
+    }
+
+    function loadAdminOrders() {
+      if (isAdm) {
+        if (State.unsubscribeOrders) State.unsubscribeOrders();
+        State.unsubscribeOrders = onSnapshot(query(collection(db, 'orders')), (snap) => {
+          State.orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (state.adminTab === 'orders') renderAdminOrders();
+        });
+      }
+    }
+
+    function loadAdminUsers() {
+      if (isAdm) {
+        if (State.unsubscribeUsers) State.unsubscribeUsers();
+        State.unsubscribeUsers = onSnapshot(query(collection(db, 'users')), (snap) => {
+          State.users = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (state.adminTab === 'users') renderAdminUsers();
+        });
+      }
+    }
+
+    // ==================== 8️⃣ Real‑time Listeners (All) =========================
+    function listenUserData() {
+      loadProducts();
+      loadCategories();
+      loadCart();
+      loadOrders();
+      loadUsers();
+    }
+
+    function loadAdminData() {
+      loadAdminProducts();
+      loadAdminCategories();
+      loadAdminOrders();
+      loadAdminUsers();
+    }
+
+    // ==================== 9️⃣ NAVIGATION =========================
+    function navigate(pg) {
+      state.pg = pg;
+      $$('#bottomNav .nav-btn').forEach(b => b.classList.toggle('active', b.dataset.pg === pg));
+      $$('#bottomNav .nav-btn').forEach(b => b.classList.toggle('text-primary', b.dataset.pg === pg));
+      switch (state.pg) {
+        case 'home': renderHomePage(); break;
+        case 'categories': renderCategoriesPage(); break;
+        case 'cart': renderCartPage(); break;
+        case 'orders': renderOrdersPage(); break;
+        case 'profile': renderProfilePage(); break;
+      }
+    }
+
+    // ==================== 10️⃣ UI RENDERING =========================
+    function renderHomePage() {
+      renderTopBar('MyShop', { icon: '<i class="fas fa-user text-xl"></i>', action: 'navigate("profile")' }, null);
+      $('#pageContent').innerHTML = `
+        <div class="px-4 py-4 space-y-6">
+          <!-- Search Bar -->
+          <div class="relative mb-4">
+            <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
+            <input id="searchIn" oninput="debounceSearch(this.value)" type="text" placeholder="Search products..." class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-primary outline-none text-gray-800">
+          </div>
+
+          <!-- Category Chips -->
+          <div id="categoryFilter" class="flex gap-2 overflow-x-auto pb-2"></div>
+
+          <!-- Product Grid -->
+          <div id="productGrid" class="grid grid-cols-2 gap-4"></div>
+        </div>
+      `;
+      renderCategoryFilter();
+      renderProductGrid();
+    }
+
+    // ---------- Category Filter ----------
+    function renderCategoryFilter() {
+      const container = $('#categoryFilter');
+      if (!container) return;
+      const cats = ['All', ...State.categories.map(c => c.name)];
+      container.innerHTML = cats.map((cat, i) => `
+        <button onclick="filterCategory('${cat}')" data-cat="${cat}" class="cat-chip px-4 py-1.5 rounded-full text-sm font-medium ${state.currentCategory===cat?'bg-primary text-white':'bg-gray-100 text-gray-600'} whitespace-nowrap transition-colors">
+          ${cat}
+        </button>
+      `).join('');
+    }
+
+    // ---------- Product Grid ----------
+    function renderProductGrid() {
+      const container = $('#productGrid');
+      let filtered = State.products;
+      if (state.currentCategory !== 'All') filtered = filtered.filter(p => p.category === state.currentCategory);
+      if (state.searchQuery) filtered = filtered.filter(p => 
+        p.name.toLowerCase().includes(state.searchQuery) || 
+        (p.description || '').toLowerCase().includes(state.searchQuery)
+      );
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="col-span-2 text-center py-12 text-gray-400"><i class="fas fa-box-open text-4xl mb-2"></i><p class="text-xl font-semibold text-gray-600">No products found</p></div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(p => `
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-lg transition-shadow duration-300">
+          <div class="relative aspect-[4/3] bg-gray-100 overflow-hidden">
+            <img src="${p.images?.[0] || 'https://via.placeholder.com/300'}" class="w-full h-full object-cover transition-transform duration-300 hover:scale-105" alt="${p.name}" class="w-full h-full object-cover">
+            ${p.stock === 0 ? '<div class="absolute inset-0 bg-black/50 flex items-center justify-center text-white font-semibold">Out of Stock</div>' : ''}
+            ${p.salePrice && p.salePrice < p.price ? `<span class="absolute top-2 left-2 bg-red-500 text-white text-xs px-2 py-1 rounded">SALE</span>` : ''}
+          </div>
+          <div class="p-3">
+            <p class="text-xs text-gray-500 font-medium">${p.category || 'General'}</p>
+            <h3 class="font-semibold text-gray-800 truncate">${p.name}</h3>
+            <div class="flex items-center justify-between mt-2">
+              <span class="font-bold text-primary text-lg">${fmt(p.salePrice || p.price)}</span>
+              ${p.salePrice ? `<span class="text-gray-400 line-through">${fmt(p.price)}</span>` : ''}
+              ${p.stock > 0 ? `<span class="text-green-600 text-sm font-medium ml-auto">In Stock: ${p.stock}</span>` : ''}
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    // ---------- Search Debounce ----------
+    let searchTimeout;
+    window.debounceSearch = (val) => {
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(() => {
+        State.searchQuery = val.toLowerCase();
+        renderProductGrid();
+      }, 300);
+    }
+
+    // ---------- Product Detail ----------
+    window.openProductDetail = (pid) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variants = p.variants || [];
+      const hasVariants = variants.length > 0;
+      const selectedVariant = hasVariants ? variants[0] : null;
+      State.selectedVariant = selectedVariant;
+
+      renderTopBar(p.name, { icon: '<i class="fas fa-user text-xl"></i>', action: 'closeProductDetail()' }, null);
+      $('#pageContent').innerHTML = `
+        <div class="pb-24">
+          <!-- Image Carousel -->
+          <div class="relative aspect-[4/3] bg-gray-100">
+            <div id="detailCarousel" class="h-full overflow-hidden snap-x snap-mandatory flex" style="scroll-snap-type: x mandatory">
+              ${(p.images || []).map((img, i) => `<div class="snap-start w-full h-full flex-shrink-0"><img src="${img}" class="w-full h-full object-cover"></div>`).join('')}
+            </div>
+            ${(p.images || []).length > 1 ? `
+              <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1">
+                ${(p.images || []).map((_, i) => `<button class="w-4 h-4 rounded-full ${i===0?'bg-white':'bg-white/50'}" onclick="scrollCarousel(${i})"></button>`).join('')}
+            </div>
+          </div>
+
+          <div class="p-4 space-y-4">
+            <p class="text-sm text-gray-500 font-medium">${p.category || 'General'}</p>
+            <h2 class="text-xl font-bold text-gray-900">${p.name}</h2>
+            <div class="flex items-baseline gap-2">
+              <span class="text-2xl font-bold text-primary">${fmt(p.salePrice || p.price)}</span>
+              ${p.salePrice ? `<span class="text-gray-400 line-through">${fmt(p.price)}</span>` : ''}
+              ${p.stock > 0 ? `<span class="text-green-600 text-sm font-medium ml-auto">In Stock: ${p.stock}</span>` : ''}
+            </div>
+
+            ${hasVariants ? `
+              <div class="border-t pt-4 mt-4">
+                <h3 class="font-semibold mb-2">Select Variant</h3>
+                <div class="flex flex-wrap gap-2" id="variantButtons">
+                  ${variants.map((v, i) => `
+                    <button onclick="selectVariant(${i})" data-idx="${i}" class="variant-btn px-4 py-2 border rounded-lg text-sm ${i===0?'border-primary bg-primary text-white':'border-gray-200'}">
+                      ${v.name || (v.size || '') + ' ' + (v.color || '')} – ${fmt(v.price || p.price)} (Stock: ${v.stock || p.stock})
+                    </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="border-t pt-4 mt-4">
+              <div class="flex items-center justify-between">
+                <span class="font-medium">Quantity</span>
+                <div class="flex items-center border rounded-lg overflow-hidden w-12" style="width:120px;">
+                  <button onclick="changeQty(-1)" class="px-3 py-2 bg-gray-100 text-gray-600">-</button>
+                  <input id="qtyInput" type="number" value="1" min="1" max="${selectedVariant?.stock || p.stock || 99}" class="w-16 text-center border-x border-gray-200 focus:outline-none" readonly>
+                  <button onclick="changeQty(1)" class="px-4 py-2 bg-gray-100 text-gray-600">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="border-t pt-4">
+              <button onclick="addToCart('${p.id}', true)" class="w-full bg-primary text-white py-3 rounded-xl font-semibold mt-4">
+                <i class="fas fa-cart-plus mr-2"></i> Add to Cart
+              </button>
+              <button onclick="buyNow('${p.id}')" class="px-6 bg-gray-100 text-gray-800 py-3 rounded-xl font-semibold text-lg border mt-2">
+                Buy Now
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+      $('#pageContent').classList.remove('hidden');
+      $('#bottomNav').classList.add('hidden');
+      $('#topBar').classList.remove('hidden');
+    }
+
+    // ---------- Product Detail Modal ----------
+    window.openProductDetail = (pid) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variants = p.variants || [];
+      const hasVariants = variants.length > 0;
+      const selectedVariant = hasVariants ? variants[0] : null;
+      State.selectedVariant = selectedVariant;
+
+      renderTopBar(p.name, { icon: '<i class="fas fa-user text-xl"></i>', action: "closeProductDetail()" }, null);
+      $('#pageContent').innerHTML = `
+        <div class="pb-24">
+          <div class="relative aspect-[4/3] bg-gray-100">
+            <div id="detailCarousel" class="h-full overflow-hidden snap-x snap-mandatory flex" style="scroll-snap-type: x mandatory">
+              ${(p.images || []).map((img, i) => `<div class="snap-start w-full h-full flex-shrink-0"><img src="${img}" class="w-full h-full object-cover"></div>`).join('')}
+            </div>
+            ${(p.images || []).length > 1 ? `
+              <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1">
+                ${(p.images || []).map((_, i) => `<button class="w-2 h-2 rounded-full ${i===0?'bg-white':'bg-white/50'}" onclick="scrollCarousel(${i})"></button>`).join('')}
+            </div>
+          </div>
+
+          <div class="p-4 space-y-4">
+            <p class="text-sm text-gray-500 font-medium">${p.category || 'General'}</p>
+            <h2 class="text-xl font-bold text-gray-900">${p.name}</h2>
+            <div class="flex items-baseline gap-2">
+              <span class="text-2xl font-bold text-primary">${fmt(p.salePrice||p.price)}</span>
+              ${p.salePrice ? `<span class="text-gray-400 line-through">${fmt(p.price)}</span>` : ''}
+              ${p.stock > 0 ? `<span class="text-green-600 text-sm font-medium ml-auto">In Stock: ${p.stock}</span>` : ''}
+            </div>
+
+            ${hasVariants ? `
+              <div class="border-t pt-4 mt-4">
+                <h3 class="font-semibold mb-2">Select Variant</h3>
+                <div class="flex flex-wrap gap-2" id="variantButtons">
+                  ${variants.map((v, i) => `
+                    <button onclick="selectVariant(${i})" data-idx="${i}" class="variant-btn px-4 py-2 border rounded-lg text-sm ${i===0?'border-primary bg-primary text-white':'border-gray-200'}">
+                      ${v.name || (v.size||'') || (v.color||'') || 'No Variant'} – ${fmt(v.price||p.price)} (Stock: ${v.stock||p.stock})
+                    </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="border-t pt-4 mt-4">
+              <div class="flex items-center justify-between">
+                <span class="font-medium">Quantity</span>
+                <div class="flex items-center border rounded-lg overflow-hidden w-12" style="width:120px;">
+                  <button onclick="changeQty(-1)" class="px-3 py-2 bg-gray-100 text-gray-600">-</button>
+                  <input id="qtyInput" type="number" value="1" min="1" max="${selectedVariant?.stock||p.stock||99}" class="w-16 text-center border-x border-gray-200 focus:outline-none" readonly>
+                  <button onclick="changeQty(1)" class="px-4 py-2 bg-gray-100 text-gray-600">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200 shadow-lg">
+              <button onclick="addToCart('${p.id}', true)" class="flex-1 bg-primary text-white py-3 rounded-xl font-semibold mt-0">
+                <i class="fas fa-cart-plus mr-2"></i> Add to Cart
+              </button>
+              <button onclick="buyNow('${p.id}')" class="px-6 bg-gray-100 text-gray-800 py-3 rounded-xl font-semibold text-lg border mt-4">
+                Buy Now
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+      $('#pageContent').classList.remove('hidden');
+      $('#bottomNav').classList.add('hidden');
+      $('#topBar').classList.remove('hidden');
+    }
+
+    // ---------- Cart Actions ----------
+    window.addToCart = (pid, redirectToCart = false) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variant = State.selectedVariant;
+      const qty = parseInt($('#qtyInput').value || 1);
+      const maxStock = variant?.stock ?? p.stock;
+      if (qty > maxStock) return showToast(`Only ${maxStock} available`, 'warning');
+
+      const cartRef = collection(db, 'users', user.uid, 'cart');
+      const q = query(cartRef, where('pid', '==', p.id), where('variantId', '==', variant?.id || ''));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const docRef = doc(db, 'users', user.uid, 'cart', snap.docs[0].id);
+        await updateDoc(docRef, { qty: snap.docs[0].data().qty + qty });
+      } else {
+        await addDoc(ref, {
+          pid: p.id,
+          name: p.name,
+          img: p.images?.[0],
+          price: variant?.price ?? p.price,
+          salePrice: variant?.price ?? p.salePrice,
+          quantity: qty,
+          variantId: variant?.id || '',
+          variantName: variant?.name || '',
+          addedAt: serverTimestamp()
+        });
+      }
+      showToast('Added to Cart!');
+      if (redirectToCart) { closeProductDetail(); navigate('cart'); }
+    };
+
+    window.buyNow = (pid) => addToCart(pid, true);
+
+    // ---------- Cart Actions ----------
+    window.updateCartQty = async (id, qty) => {
+      if (qty < 1) return removeFromCart(id);
+      await updateDoc(doc(db, 'users', user.uid, 'cart', id), { qty });
+    };
+
+    window.removeFromCart = async (id) => {
+      await deleteDoc(doc(db, 'users', user.uid, 'cart', id));
+      showToast('Removed from cart');
+    }
+
+    window.clearCartConfirm = () => {
+      if (confirm('Clear entire cart?')) {
+        const batch = writeBatch(db);
+        State.cart.forEach(item => batch.delete(doc(db, 'users', user.uid, 'cart', item.id)));
+        await batch.commit();
+        showToast('Cart cleared');
+        renderCartPage();
+    };
+
+    // ---------- Checkout ----------
+    window.checkout = (sub) => {
+      const addresses = State.userData.addresses || [];
+      const html = `
+        <div class="p-6 max-h-[90vh] overflow-y-auto">
+          <h2 class="text-xl font-bold mb-4">Checkout</h2>
+          <div class="space-y-4 mb-6">
+            <h3 class="font-semibold">Delivery Address</h3>
+            ${addresses.length ? addresses.map((a, i) => `
+              <label class="flex items-start gap-3 p-3 border rounded-xl cursor-pointer">
+                <input type="radio" name="addr" value="${i}" class="mt-1 text-primary" ${i===0?'checked':''}>
+                <div><p class="font-medium">${a.name}</p><p class="text-sm text-gray-600">${a.phone}</p><p class="text-sm text-gray-500">${a.line1}, ${a.city} - ${a.pincode}, ${a.state}</p></div>
+              </label>
+            </div>
+            ${addresses.length ? '' : '<p class="text-gray-500">No saved address.</p>'}
+            <button onclick="openAddressModal()" class="w-full text-primary font-medium"><i class="fas fa-plus mr-1"></i> Add New Address</button>
+          </div>
+
+          <div class="border-t pt-4 mb-4">
+            <h3 class="font-semibold mb-2">Payment Method</h3>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer">
+              <input type="radio" name="pay" value="cod" checked class="text-primary"><div><p class="font-medium">Cash on Delivery (COD)</p><p class="text-sm text-gray-500">Pay when you receive</p></div>
+            </label>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer opacity-50">
+              <input type="radio" name="pay" value="online" class="text-primary" disabled>
+              <div><p class="font-medium">Online Payment (Razorpay)</p><p class="text-sm text-gray-500">Coming Soon</p></div>
+            </label>
+          </div>
+
+          <div class="flex justify-between text-lg font-semibold border-t pt-3">
+            <span>Total</span><span class="text-primary">${fmt(sub)}</span>
+          </div>
+
+          <button onclick="placeOrder(${sub})" class="w-full bg-primary text-white py-3 rounded-xl font-semibold mt-4">
+            Place Order (COD)
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.checkoutModal = modal;
+    };
+
+    // ---------- Checkout Flow ----------
+    window.placeOrder = async (sub) => {
+      const addrIdx = document.querySelector('input[name="addr"]:checked')?.value;
+      if (addrIdx === undefined) return showToast('Select an address', 'warning');
+      const addresses = State.userData.addresses || [];
+      const address = addresses[addrIdx];
+      const items = State.cart.map(i => ({
+        productId: i.productId,
+        name: i.name,
+        image: i.img,
+        price: i.price,
+        quantity: i.qty,
+        variantId: i.variantId,
+        variantName: i.variantName
+      });
+
+      const batch = writeBatch(db);
+      const orderRef = doc(collection(db, 'orders'));
+      batch.set(orderRef, {
+        userId: user.uid,
+        userName: uData.name,
+        userPhone: address.phone,
+        items,
+        totalAmount: sub,
+        shippingAddress: address,
+        paymentMethod: 'cod',
+        paymentStatus: 'pending',
+        orderStatus: 'placed',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+      await batch.commit();
+      showToast('Order Placed Successfully!');
+      closeModal(window.checkoutModal);
+      renderOrderSuccess(State.orders.find(o => o.id === oid)?.id || 'N/A', sub);
+    };
+
+    // ---------- Order Success Modal ----------
+    window.renderOrderSuccess = (orderId, total) => {
+      const html = `
+        <div class="p-6 text-center">
+          <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-check text-green-600 text-3xl"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-gray-800 mb-1">Order Confirmed!</h2>
+          <p class="text-gray-500 mb-2">Your order has been placed via Cash on Delivery.</p>
+          <p class="text-sm text-gray-400 mb-6">Order ID: <span class="font-mono text-gray-600">${orderId.slice(0,8).toUpperCase()}</span></p>
+          <div class="bg-gray-50 rounded-xl p-4 mt-6">
+            <p class="font-semibold">Amount Payable on Delivery</p>
+            <p class="text-2xl font-bold text-primary mt-1">${fmt(total)}</p>
+          </div>
+          <button onclick="closeModal(successModal)" class="w-full bg-primary text-white py-3 rounded-lg mt-4">
+            View My Orders
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.successModal = modal;
+    };
+
+    // ---------- Orders (User) ----------
+    function renderOrdersPage() {
+      renderTopBar('My Orders', { icon: '<i class="fas fa-box text-xl"></i>', action: null }, null);
+      if (orders.length === 0) {
+        $('#pageContent').innerHTML = `<div class="flex flex-col items-center justify-center h-[60vh] text-gray-400 px-4 text-center">
+          <i class="fas fa-box-open text-6xl mb-4"></i>
+          <h3 class="text-xl font-semibold text-gray-600">No Orders Yet</h3>
+          <p class="mt-1">Your placed orders will appear here</p>
+          <button onclick="navigate('home')" class="mt-6 bg-primary text-white px-6 py-3 rounded-xl font-semibold">Start Shopping</button>
+        </div>`;
+        return;
+      }
+      $('#pageContent').innerHTML = `
+        <div class="px-4 py-4 space-y-4">
+          ${State.orders.map(o => `
+            <div class="bg-white rounded-xl p-4 shadow-sm border mb-3">
+              <div class="flex justify-between items-start">
+                <div>
+                  <p class="font-semibold text-gray-800">${o.items?.length} Item${o.items?.length>1?'s':''}</p>
+                  <p class="text-sm text-gray-500">${new Date(o.createdAt?.toDate?.()||o.createdAt).toLocaleDateString('en-IN')}</p>
+                </div>
+                <span class="px-3 py-1 text-xs font-semibold rounded-full ${state.statusColors[o.orderStatus]||'bg-gray-100'}">${o.orderStatus}</span>
+              </div>
+              <div class="flex justify-between pt-2 mt-3">
+                <span class="font-medium text-gray-600">Total</span>
+                <span class="font-bold text-primary text-lg">${fmt(o.total)}</span>
+              </div>
+            </div>
+          `}.join('')
+        }
+      }
+    }
+
+    // ---------- Product Detail ----------
+    window.openProductDetail = (pid) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variants = p.variants || [];
+      const hasVariants = variants.length > 0;
+      const selectedVariant = hasVariants ? variants[0] : null;
+      State.selectedVariant = selectedVariant;
+
+      renderTopBar(p.name, { icon: '<i class="fas fa-user text-xl"></i>', action: 'closeProductDetail()' }, null);
+      $('#pageContent').innerHTML = `
+        <div class="pb-24">
+          <div class="relative aspect-[4/3] bg-gray-100">
+            <div id="detailCarousel" class="h-full overflow-hidden snap-x snap-mandatory flex" style="scroll-snap-type: x mandatory">
+              ${(p.images || []).map((img, i) => `<div class="snap-start w-full h-full flex-shrink-0"><img src="${img}" class="w-full h-full object-cover"></div>`).join('')}
+            </div>
+            ${(p.images || []).length > 1 ? `
+              <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1">
+                ${(p.images || []).map((_, i) => `<button class="w-2 h-2 rounded-full ${i===0?'bg-white':'bg-white/50'}" onclick="scrollCarousel(${i})"></button>`).join('')}
+            </div>
+          </div>
+
+          <div class="p-4 space-y-4">
+            <p class="text-sm text-gray-500 font-medium">${p.category || 'General'}</p>
+            <h2 class="text-xl font-bold text-gray-900">${p.name}</h2>
+            <div class="flex items-baseline gap-2">
+              <span class="text-2xl font-bold text-primary">${fmt(p.salePrice||p.price)}</span>
+              ${p.salePrice ? `<span class="text-gray-400 line-through">${fmt(p.price)}</span>` : ''}
+              ${p.stock > 0 ? `<span class="text-green-600 text-sm font-medium ml-auto">In Stock: ${p.stock}</span>` : ''}
+            </div>
+
+            ${hasVariants ? `
+              <div class="border-t pt-4 mt-4">
+                <h3 class="font-semibold mb-2">Select Variant</h3>
+                <div class="flex flex-wrap gap-2" id="variantButtons">
+                  ${variants.map((v, i) => `
+                    <button onclick="selectVariant(${i})" data-idx="${i}" class="variant-btn px-4 py-2 border rounded-lg text-sm ${i===0?'border-primary bg-primary text-white':'border-gray-200'}">
+                      ${v.name || (v.size||'') || (v.color||'') || 'No Variant'} - ${fmt(v.price||p.price)} (Stock: ${v.stock||p.stock})
+                    </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="border-t pt-4 mt-4">
+              <div class="flex items-center justify-between">
+                <span class="font-medium">Quantity</span>
+                <div class="flex items-center border rounded-lg overflow-hidden w-12" style="width:120px;">
+                  <button onclick="changeQty(-1)" class="px-4 py-2 bg-gray-100 text-gray-600">-</button>
+                  <input id="qtyInput" type="number" value="1" min="1" max="${selectedVariant?.stock||p.stock||99}" class="w-16 text-center border-x border-gray-200 focus:outline-none" readonly>
+                  <button onclick="changeQty(1)" class="px-4 py-2 bg-gray-100 text-gray-600">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200 shadow-lg">
+              <button onclick="addToCart('${p.id}', true)" class="flex-1 bg-primary text-white py-3 rounded-xl font-semibold mt-0">
+                <i class="fas fa-cart-plus mr-2"></i> Add to Cart
+              </button>
+              <button onclick="buyNow('${p.id}')" class="px-6 bg-gray-100 text-gray-800 py-3 rounded-xl font-semibold text-lg border" ${p.stock===0 && !hasVariants ? 'disabled' : ''}>
+                Buy Now
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+      $('#pageContent').classList.remove('hidden');
+      $('#bottomNav').classList.add('hidden');
+      $('#topBar').classList.remove('hidden');
+    }
+
+    // ---------- Cart Actions ----------
+    window.addToCart = (pid, redirectToCart = false) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variant = State.selectedVariant;
+      const qty = parseInt($('#qtyInput').value || 1);
+      const maxStock = variant?.stock ?? p.stock;
+      if (qty > maxStock) return showToast(`Only ${maxStock} available`, 'warning');
+
+      const cartRef = collection(db, 'users', user.uid, 'cart');
+      const q = query(cartRef, where('pid', '==', p.id), where('variantId', '==', variant?.id || ''));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const d = snap.docs[0];
+        await updateDoc(doc(db, 'users', user.uid, 'cart', d.id), { qty: d.data().quantity + qty });
+      } else {
+        await addDoc(ref, {
+          pid: p.id,
+          name: p.name,
+          image: p.images?.[0],
+          price: variant?.price ?? p.price,
+          salePrice: variant?.price ?? p.price,
+          quantity: qty,
+          variantId: variant?.id || '',
+          variantName: variant?.name || '',
+          addedAt: serverTimestamp()
+        });
+      }
+      showToast('Added to Cart!');
+      if (redirectToCart) { closeProductDetail(); navigate('cart'); }
+    };
+
+    window.buyNow = (pid) => addToCart(pid, true);
+
+    // ---------- Cart Actions ----------
+    window.updateCartQty = async (id, qty) => {
+      if (qty < 1) return removeFromCart(id);
+      await updateDoc(doc(db, 'users', user.uid, 'cart', id), { qty });
+    };
+
+    window.removeFromCart = async (id) => {
+      await deleteDoc(doc(db, 'users', user.uid, 'cart', id));
+      showToast('Removed from cart');
+    };
+
+    window.clearCartConfirm = () => {
+      if (confirm('Clear entire cart?')) {
+        const batch = writeBatch(db);
+        State.cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+        await batch.commit();
+        showToast('Cart cleared');
+        renderCartPage();
+    };
+
+    // ---------- Checkout ----------
+    window.checkout = (sub) => {
+      const addresses = State.userData.addresses || [];
+      const html = `
+        <div class="p-6 max-h-[90vh] overflow-y-auto">
+          <h2 class="text-xl font-bold mb-4">Checkout</h2>
+          <div class="space-y-4 mb-6">
+            <h3 class="font-semibold">Delivery Address</h3>
+            ${addresses.length ? addresses.map((a, i) => `
+              <label class="flex items-start gap-3 p-3 border rounded-xl cursor-pointer">
+                <input type="radio" name="addr" value="${i}" class="mt-1 text-primary" ${i===0?'checked':''}>
+                <div><p class="font-medium">${a.name}</p><p class="text-sm text-gray-600">${a.phone}</p><p class="text-sm text-gray-500">${a.line1}, ${a.city} - ${a.pincode}, ${a.state}</p></div>
+              </label>
+            </div>
+            <button onclick="closeModal(modal); openAddressModal()" class="w-full text-primary font-medium"><i class="fas fa-plus mr-1"></i> Add New Address</button>
+          </div>
+
+          <div class="border-t pt-4 mb-4">
+            <h3 class="font-semibold mb-2">Payment Method</h3>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer">
+              <input type="radio" name="pay" value="cod" checked class="text-primary"><div><p class="font-medium">Cash on Delivery (COD)</p><p class="text-sm text-gray-500">Pay when you receive</p></div>
+            </label>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer opacity-50">
+              <input type="radio" name="pay" value="online" class="text-primary" disabled>
+              <div><p class="font-medium">Online Payment (Razorpay)</p><p class="text-sm text-gray-500">Coming Soon</p></div>
+            </label>
+          </div>
+
+          <div class="flex justify-between text-lg font-semibold border-t pt-3">
+            <span>Total</span><span class="text-primary">${fmt(sub)}</span>
+          </div>
+
+          <button onclick="placeOrder(${sub})" class="w-full bg-primary text-white py-3 rounded-xl font-semibold mt-4">
+            Place Order (COD)
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.checkoutModal = modal;
+    };
+
+    // ---------- Address Modal ----------
+    window.openAddressModal = () => {
+      const html = `
+        <div class="p-6">
+          <h2 class="text-xl font-bold mb-4">New Address</h2>
+          <div class="space-y-3">
+            <input id="aName" placeholder="Full Name" class="w-full p-3 border rounded-lg">
+            <input id="aPhone" placeholder="Phone Number" class="w-full p-3 border rounded-lg">
+            <input id="aLine1" placeholder="Address Line 1 (House/Flat No.)" class="w-full p-3 border rounded-lg">
+            <input id="aLine2" placeholder="Address Line 2 (Area/Street)" class="w-full p-3 border rounded-lg">
+            <div class="grid grid-cols-2 gap-3">
+              <input id="aCity" placeholder="City" class="w-full p-3 border rounded-lg">
+              <input id="aState" placeholder="State" class="w-full p-3 border rounded-lg">
+            </div>
+            <input id="aPin" placeholder="Pincode" class="w-full p-3 border rounded-lg">
+            <div class="mt-4 flex gap-2">
+              <button onclick="closeModal(addrModal)" class="flex-1 p-3 border rounded-lg">Cancel</button>
+              <button onclick="saveAddress()" class="flex-1 bg-primary text-white p-3 rounded-lg">Save Address</button>
+            </div>
+          </div>
+        </div>`;
+      const modal = openModal(html);
+      window.addrModal = modal;
+    };
+
+    window.saveAddress = async () => {
+      const addr = {
+        name: $('#aName').value,
+        phone: $('#aPhone').value,
+        line1: $('#aLine1').value,
+        line2: $('#aLine2').value,
+        city: $('#aCity').value,
+        state: $('#aState').value,
+        pincode: $('#aPin').value
+      };
+      if (!addr.name || !addr.phone || !addr.line1 || !addr.city || !addr.state || !addr.pincode) {
+        showToast('Fill all fields', 'warning');
+        return;
+      }
+      await updateDoc(doc(db, 'users', user.uid), { addresses: arrayUnion(addr) });
+      showToast('Address saved!');
+      closeModal(window.addrModal);
+      closeModal(window.checkoutModal);
+      const subtotal = State.cart.reduce((s, i) => s + (i.salePrice || i.price) * i.quantity, 0);
+      openCheckout(subtotal);
+    };
+
+    // ---------- Place Order ----------
+    window.placeOrder = async (sub) => {
+      const addrIdx = document.querySelector('input[name="addr"]:checked')?.value;
+      if (addrIdx === undefined) return showToast('Select an address', 'warning');
+      const address = (State.userData.addresses || [])[addrIdx];
+      const items = State.cart.map(i => ({
+        productId: i.productId,
+        name: i.name,
+        image: i.img,
+        price: i.salePrice || i.price,
+        quantity: i.quantity,
+        variantId: i.variantId,
+        variantName: i.variantName
+      });
+
+      const batch = writeBatch(db);
+      const orderRef = doc(collection(db, 'orders'));
+      batch.set(orderRef, {
+        userId: user.uid,
+        userName: uData.name,
+        userPhone: address.phone,
+        userEmail: uData.email || '',
+        items,
+        totalAmount: sub,
+        shippingAddress: address,
+        paymentMethod: 'cod',
+        paymentStatus: 'pending',
+        orderStatus: 'placed',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+      await batch.commit();
+      showToast('Order Placed Successfully!');
+      closeModal(window.checkoutModal);
+      renderOrderSuccess(State.orders.find(o => o.id === oid)?.id || 'N/A', sub);
+    };
+
+    // ---------- Order Success Modal ----------
+    window.renderOrderSuccess = (orderId, total) => {
+      const html = `
+        <div class="p-6 text-center">
+          <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-check text-green-600 text-3xl"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-gray-800 mb-1">Order Confirmed!</h2>
+          <p class="text-gray-500 mb-2">Your order has been placed via Cash on Delivery.</p>
+          <p class="text-sm text-gray-400 mb-6">Order ID: <span class="font-mono text-gray-600">${orderId.slice(0,8).toUpperCase()}</span></p>
+          <div class="bg-gray-50 rounded-xl p-4 mt-6">
+            <p class="font-semibold">Amount Payable on Delivery</p>
+            <p class="text-2xl font-bold text-primary mt-1">${fmt(total)}</p>
+          </div>
+          <button onclick="closeModal(successModal)" class="w-full bg-primary text-white py-3 rounded-lg mt-4">
+            View My Orders
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.successModal = modal;
+    };
+
+    // ---------- Orders (User) ----------
+    function renderOrdersPage() {
+      renderTopBar('My Orders', { icon: '<i class="fas fa-box text-xl"></i>', action: null }, null);
+      if (orders.length === 0) {
+        $('#pageContent').innerHTML = `<div class="flex flex-col items-center justify-center h-[60vh] text-gray-400 px-4 text-center">
+          <i class="fas fa-box-open text-6xl mb-4"></i>
+          <h3 class="text-xl font-semibold text-gray-600">No Orders Yet</h3>
+          <p class="mt-1">Your placed orders will appear here</p>
+          <button onclick="navigate('home')" class="mt-6 bg-primary text-white px-6 py-3 rounded-xl font-semibold">Start Shopping</button>
+        </div>`;
+        return;
+      }
+      $('#pageContent').innerHTML = `
+        <div class="px-4 py-4 space-y-4">
+          ${State.orders.map(o => `
+            <div class="bg-white rounded-xl p-4 shadow-sm border mb-3">
+              <div class="flex justify-between items-start">
+                <div>
+                  <p class="font-semibold text-gray-800">${o.items?.length} Item${o.items?.length>1?'s':''}</p>
+                  <p class="text-sm text-gray-500">${new Date(o.createdAt?.toDate?.()||o.createdAt).toLocaleDateString('en-IN')}</p>
+                </div>
+                <span class="px-3 py-1 text-xs font-semibold rounded-full ${state.statusColors[o.orderStatus]||'bg-gray-100'}">${o.orderStatus}</span>
+              </div>
+              <div class="flex justify-between pt-2 mt-3">
+                <span class="font-medium text-gray-600">Total</span>
+                <span class="font-bold text-primary text-lg">${fmt(o.total)}</span>
+              </div>
+            </div>
+          `}.join('')
+        }
+      }
+    }
+
+    // ---------- Product Detail ----------
+    window.openProductDetail = (pid) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variants = p.variants || [];
+      const hasVariants = variants.length > 0;
+      const selectedVariant = hasVariants ? variants[0] : null;
+      State.selectedVariant = selectedVariant;
+
+      renderTopBar(p.name, { icon: '<i class="fas fa-user text-xl"></i>', action: 'closeProductDetail()' }, null);
+      $('#pageContent').innerHTML = `
+        <div class="pb-24">
+          <div class="relative aspect-[4/3] bg-gray-100">
+            <div id="detailCarousel" class="h-full overflow-hidden snap-x snap-mandatory flex" style="scroll-snap-type: x mandatory">
+              ${(p.images || []).map((img, i) => `<div class="snap-start w-full h-full flex-shrink-0"><img src="${img}" class="w-full h-full object-cover"></div>`).join('')}
+            </div>
+            ${(p.images || []).length > 1 ? `
+              <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1">
+                ${(p.images || []).map((_, i) => `<button class="w-2 h-2 rounded-full ${i===0?'bg-white':'bg-white/50'}" onclick="scrollCarousel(${i})"></button>`).join('')}
+              </div>
+            </div>
+
+            <div class="p-4 space-y-4">
+              <p class="text-sm text-gray-500 font-medium">${p.category || 'General'}</p>
+              <h2 class="text-xl font-bold text-gray-900">${p.name}</h2>
+              <div class="flex items-baseline gap-2">
+                <span class="text-2xl font-bold text-primary">${fmt(p.salePrice||p.price)}</span>
+                ${p.salePrice ? `<span class="text-gray-400 line-through">${fmt(p.price)}</span>` : ''}
+                ${p.stock > 0 ? `<span class="text-green-600 text-sm font-medium ml-auto">In Stock: ${p.stock}</span>` : ''}
+              </div>
+
+              ${hasVariants ? `
+                <div class="border-t pt-4 mt-4">
+                  <h3 class="font-semibold mb-2">Select Variant</h3>
+                  <div class="flex flex-wrap gap-2" id="variantButtons">
+                    ${variants.map((v, i) => `
+                      <button onclick="selectVariant(${i})" data-idx="${i}" class="variant-btn px-4 py-2 border rounded-lg text-sm ${i===0?'border-primary bg-primary text-white':'border-gray-200'}">
+                        ${v.name || (v.size||'') || (v.color||'') || 'No Variant'} - ${fmt(v.price||p.price)} (Stock: ${v.stock||p.stock})
+                      </button>
+                    `).join('')
+                `).join('')
+              </div>
+
+              <div class="border-t pt-4 mt-4">
+                <div class="flex items-center justify-between">
+                  <span class="font-medium">Quantity</span>
+                  <div class="flex items-center border rounded-lg overflow-hidden w-12" style="width:120px;">
+                    <button onclick="changeQty(-1)" class="px-4 py-2 bg-gray-100 text-gray-600">-</button>
+                    <input id="qtyInput" type="number" value="1" min="1" max="${selectedVariant?.stock||p.stock||99}" class="w-16 text-center border-x border-gray-200 focus:outline-none" readonly>
+                    <button onclick="changeQty(1)" class="px-4 py-2 bg-gray-100 text-gray-600">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200 shadow-lg">
+                <button onclick="addToCart('${p.id}', true)" class="flex-1 bg-primary text-white py-3 rounded-xl font-semibold mt-0">
+                  <i class="fas fa-cart-plus mr-2"></i> Add to Cart
+                </button>
+                <button onclick="buyNow('${p.id}')" class="px-6 bg-gray-100 text-gray-800 py-3 rounded-xl font-semibold text-lg border" ${p.stock===0 && !hasVariants ? 'disabled' : ''}>
+                  Buy Now
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      $('#pageContent').classList.remove('hidden');
+      $('#bottomNav').classList.add('hidden');
+      $('#topBar').classList.remove('hidden');
+    }
+
+    // ---------- Cart Actions ----------
+    window.addToCart = (pid, redirectToCart = false) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variant = State.selectedVariant;
+      const qty = parseInt($('#qtyInput').value || 1);
+      const maxStock = variant?.stock ?? p.stock;
+      if (qty > maxStock) return showToast(`Only ${maxStock} available`, 'warning');
+
+      const cartRef = collection(db, 'users', user.uid, 'cart');
+      const q = query(cartRef, where('pid', '==', p.id), where('variantId', '==', variant?.id || ''));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const d = snap.docs[0];
+        await updateDoc(doc(db, 'users', user.uid, 'cart', d.id), { qty: d.data().quantity + qty });
+      } else {
+        await addDoc(ref, {
+          pid: p.id,
+          name: p.name,
+          image: p.images?.[0],
+          price: variant?.price ?? p.price,
+          salePrice: variant?.price ?? p.price,
+          quantity: qty,
+          variantId: variant?.id || '',
+          variantName: variant?.name || '',
+          addedAt: serverTimestamp()
+        });
+      }
+      showToast('Added to Cart!');
+      if (redirectToCart) { closeProductDetail(); navigate('cart'); }
+    };
+
+    window.buyNow = (pid) => addToCart(pid, true);
+
+    // ---------- Cart Actions ----------
+    window.updateCartQty = async (id, qty) => {
+      if (qty < 1) return removeFromCart(id);
+      await updateDoc(doc(db, 'users', user.uid, 'cart', id), { qty });
+    };
+
+    window.removeFromCart = async (id) => {
+      await deleteDoc(doc(db, 'users', user.uid, 'cart', id));
+      showToast('Removed from cart');
+    };
+
+    window.clearCartConfirm = () => {
+      if (confirm('Clear entire cart?')) {
+        const batch = writeBatch(db);
+        State.cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+        await batch.commit();
+        showToast('Cart cleared');
+        renderCartPage();
+    };
+
+    // ---------- Checkout ----------
+    window.checkout = (sub) => {
+      const addresses = State.userData.addresses || [];
+      const html = `
+        <div class="p-6 max-h-[90vh] overflow-y-auto">
+          <h2 class="text-xl font-bold mb-4">Checkout</h2>
+          <div class="space-y-4 mb-6">
+            <h3 class="font-semibold">Delivery Address</h3>
+            ${addresses.length ? addresses.map((a, i) => `
+              <label class="flex items-start gap-3 p-3 border rounded-xl cursor-pointer">
+                <input type="radio" name="addr" value="${i}" class="mt-1 text-primary" ${i===0?'checked':''}>
+                <div><p class="font-medium">${a.name}</p><p class="text-sm text-gray-600">${a.phone}</p><p class="text-sm text-gray-500">${a.line1}, ${a.city} - ${a.pincode}, ${a.state}</p></div>
+              </label>
+            </div>
+            <button onclick="closeModal(modal); openAddressModal()" class="w-full text-primary font-medium"><i class="fas fa-plus mr-1"></i> Add New Address</button>
+          </div>
+
+          <div class="border-t pt-4 mb-4">
+            <h3 class="font-semibold mb-2">Payment Method</h3>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer">
+              <input type="radio" name="pay" value="cod" checked class="text-primary"><div><p class="font-medium">Cash on Delivery (COD)</p><p class="text-sm text-gray-500">Pay when you receive</p></div>
+            </label>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer opacity-50">
+              <input type="radio" name="pay" value="online" class="text-primary" disabled>
+              <div><p class="font-medium">Online Payment (Razorpay)</p><p class="text-sm text-gray-500">Coming Soon</p></div>
+            </label>
+          </div>
+
+          <div class="flex justify-between text-lg font-semibold border-t pt-3">
+            <span>Total</span><span class="text-primary">${fmt(sub)}</span>
+          </div>
+
+          <button onclick="placeOrder(${sub})" class="w-full bg-primary text-white py-3 rounded-xl font-semibold mt-4">
+            Place Order (COD)
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.checkoutModal = modal;
+    };
+
+    // ---------- Address Modal ----------
+    window.openAddressModal = () => {
+      const html = `
+        <div class="p-6">
+          <h2 class="text-xl font-bold mb-4">New Address</h2>
+          <div class="space-y-3">
+            <input id="aName" placeholder="Full Name" class="w-full p-3 border rounded-lg">
+            <input id="aPhone" placeholder="Phone Number" class="w-full p-3 border rounded-lg">
+            <input id="aLine1" placeholder="Address Line 1 (House/Flat No.)" class="w-full p-3 border rounded-lg">
+            <input id="aLine2" placeholder="Address Line 2 (Area/Street)" class="w-full p-3 border rounded-lg">
+            <div class="grid grid-cols-2 gap-3">
+              <input id="aCity" placeholder="City" class="w-full p-3 border rounded-lg">
+              <input id="aState" placeholder="State" class="w-full p-3 border rounded-lg">
+            </div>
+            <input id="aPin" placeholder="Pincode" class="w-full p-3 border rounded-lg">
+            <div class="mt-4 flex gap-2">
+              <button onclick="closeModal(addrModal)" class="flex-1 p-3 border rounded-lg">Cancel</button>
+              <button onclick="saveAddress()" class="flex-1 bg-primary text-white p-3 rounded-lg">Save Address</button>
+            </div>
+          </div>
+        </div>`;
+      const modal = openModal(html);
+      window.addrModal = modal;
+    };
+
+    window.saveAddress = async () => {
+      const addr = {
+        name: $('#aName').value,
+        phone: $('#aPhone').value,
+        line1: $('#aLine1').value,
+        line2: $('#aLine2').value,
+        city: $('#aCity').value,
+        state: $('#aState').value,
+        pincode: $('#aPin').value
+      };
+      if (!addr.name || !addr.phone || !addr.line1 || !addr.city || !addr.state || !addr.pincode) {
+        showToast('Fill all fields', 'warning');
+        return;
+      }
+      await updateDoc(doc(db, 'users', user.uid), { addresses: arrayUnion(addr) });
+      showToast('Address saved!');
+      closeModal(window.addrModal);
+      closeModal(window.checkoutModal);
+      const subtotal = State.cart.reduce((s, i) => s + (i.salePrice || i.price) * i.quantity, 0);
+      openCheckout(subtotal);
+    };
+
+    // ---------- Place Order ----------
+    window.placeOrder = async (sub) => {
+      const addrIdx = document.querySelector('input[name="addr"]:checked')?.value;
+      if (addrIdx === undefined) return showToast('Select an address', 'warning');
+      const address = (State.userData.addresses || []).find(a => +a.id === +addrIdx);
+      if (!address) return showToast('Select an address', 'warning');
+
+      const items = State.cart.map(i => ({
+        productId: i.productId,
+        name: i.name,
+        image: i.img,
+        price: i.salePrice || i.price,
+        quantity: i.quantity,
+        variantId: i.variantId,
+        variantName: i.variantName
+      });
+
+      const batch = writeBatch(db);
+      const orderRef = doc(collection(db, 'orders'));
+      batch.set(orderRef, {
+        userId: user.uid,
+        userName: uData.name,
+        userPhone: address.phone,
+        userEmail: uData.email || '',
+        items,
+        totalAmount: sub,
+        shippingAddress: address,
+        paymentMethod: 'cod',
+        paymentStatus: 'pending',
+        orderStatus: 'placed',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+      await batch.commit();
+      showToast('Order Placed Successfully!');
+      closeModal(window.checkoutModal);
+      renderOrderSuccess(State.orders.find(o => o.id === oid)?.id || 'N/A', sub);
+    };
+
+    // ---------- Order Success Modal ----------
+    window.renderOrderSuccess = (orderId, total) => {
+      const html = `
+        <div class="p-6 text-center">
+          <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-check text-green-600 text-3xl"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-gray-800 mb-1">Order Confirmed!</h2>
+          <p class="text-gray-500 mb-2">Your order has been placed via Cash on Delivery.</p>
+          <p class="text-sm text-gray-400 mb-6">Order ID: <span class="font-mono text-gray-600">${orderId.slice(0,8).toUpperCase()}</span></p>
+          <div class="bg-gray-50 rounded-xl p-4 mt-6">
+            <p class="font-semibold">Amount Payable on Delivery</p>
+            <p class="text-2xl font-bold text-primary mt-1">${fmt(total)}</p>
+          </div>
+          <button onclick="closeModal(successModal)" class="w-full bg-primary text-white py-3 rounded-lg mt-4">
+            View My Orders
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.successModal = modal;
+    };
+
+    // ---------- Orders (User) ----------
+    function renderOrdersPage() {
+      renderTopBar('My Orders', { icon: '<i class="fas fa-box text-xl"></i>', action: null }, null);
+      if (orders.length === 0) {
+        $('#pageContent').innerHTML = `<div class="flex flex-col items-center justify-center h-[60vh] text-gray-400 px-4 text-center">
+          <i class="fas fa-box-open text-6xl mb-4"></i>
+          <h3 class="text-xl font-semibold text-gray-600">No Orders Yet</h3>
+          <p class="mt-1">Your placed orders will appear here</p>
+          <button onclick="navigate('home')" class="mt-6 bg-primary text-white px-6 py-3 rounded-xl font-semibold">Start Shopping</button>
+        </div>`;
+        return;
+      }
+      $('#pageContent').innerHTML = `
+        <div class="px-4 py-4 space-y-4">
+          ${State.orders.map(o => `
+            <div class="bg-white rounded-xl p-4 shadow-sm border mb-3">
+              <div class="flex justify-between items-start">
+                <div>
+                  <p class="font-semibold text-gray-800">${o.items?.length} Item${o.items?.length>1?'s':''}</p>
+                  <p class="text-sm text-gray-500">${new Date(o.createdAt?.toDate?.()||o.createdAt).toLocaleDateString('en-IN')}</p>
+                </div>
+                <span class="px-3 py-1 text-xs font-semibold rounded-full ${state.statusColors[o.orderStatus]||'bg-gray-100'}">${o.orderStatus}</span>
+              </div>
+              <div class="flex justify-between mt-3 pt-3 border-t">
+                <span class="font-medium text-gray-600">Total</span>
+                <span class="font-bold text-primary text-lg">${fmt(o.total)}</span>
+              </div>
+            </div>
+          `}.join('')
+      }
+    }
+
+    // ---------- Product Detail ----------
+    window.openProductDetail = (pid) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variants = p.variants || [];
+      const hasVariants = variants.length > 0;
+      const selectedVariant = hasVariants ? variants[0] : null;
+      State.selectedVariant = selectedVariant;
+
+      renderTopBar(p.name, { icon: '<i class="fas fa-user text-xl"></i>', action: 'closeProductDetail()' }, null);
+      $('#pageContent').innerHTML = `
+        <div class="pb-24">
+          <div class="relative aspect-[4/3] bg-gray-100">
+            <div id="detailCarousel" class="h-full overflow-hidden snap-x snap-mandatory flex" style="scroll-snap-type: x mandatory">
+              ${(p.images || []).map((img, i) => `<div class="snap-start w-full h-full flex-shrink-0"><img src="${img}" class="w-full h-full object-cover"></div>`).join('')}
+            </div>
+            ${(p.images || []).length > 1 ? `
+              <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1">
+                ${(p.images || []).map((_, i) => `<button class="w-2 h-2 rounded-full ${i===0?'bg-white':'bg-white/50'}" onclick="scrollCarousel(${i})"></button>`).join('')}
+              </div>
+            </div>
+
+            <div class="p-4 space-y-4">
+              <p class="text-sm text-gray-500 font-medium">${p.category || 'General'}</p>
+              <h2 class="text-xl font-bold text-gray-900">${p.name}</h2>
+              <div class="flex items-baseline gap-2">
+                <span class="text-2xl font-bold text-primary">${fmt(p.salePrice||p.price)}</span>
+                ${p.salePrice ? `<span class="text-gray-400 line-through">${fmt(p.price)}</span>` : ''}
+                ${p.stock > 0 ? `<span class="text-green-600 text-sm font-medium ml-auto">In Stock: ${p.stock}</span>` : ''}
+              </div>
+
+              ${hasVariants ? `
+                <div class="border-t pt-4 mt-4">
+                  <h3 class="font-semibold mb-2">Select Variant</h3>
+                  <div class="flex flex-wrap gap-2" id="variantButtons">
+                    ${variants.map((v, i) => `
+                      <button onclick="selectVariant(${i})" data-idx="${i}" class="variant-btn px-4 py-2 border rounded-lg text-sm ${i===0?'border-primary bg-primary text-white':'border-gray-200'}">
+                        ${v.name || (v.size||'') || (v.color||'') || 'No Variant'} - ${fmt(v.price||p.price)} (Stock: ${v.stock||p.stock})
+                      </button>
+                    `).join('')
+                `).join('')}</div>
+
+                <div class="border-t pt-4 mt-4">
+                  <div class="flex items-center justify-between">
+                    <span class="font-medium">Quantity</span>
+                    <div class="flex items-center border rounded-lg overflow-hidden w-12" style="width:120px;">
+                      <button onclick="changeQty(-1)" class="px-4 py-2 bg-gray-100 text-gray-600">-</button>
+                      <input id="qtyInput" type="number" value="1" min="1" max="${selectedVariant?.stock||p.stock||99}" class="w-16 text-center border-x border-gray-200 focus:outline-none" readonly>
+                      <button onclick="changeQty(1)" class="px-4 py-2 bg-gray-100 text-gray-600">+</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200 shadow-lg">
+            <button onclick="addToCart('${p.id}', true)" class="flex-1 bg-primary text-white py-3 rounded-xl font-semibold mt-0">
+              <i class="fas fa-cart-plus mr-2"></i> Add to Cart
+            </button>
+            <button onclick="buyNow('${p.id}')" class="px-6 bg-gray-100 text-gray-800 py-3 rounded-xl font-semibold text-lg border" ${p.stock===0 && !hasVariants ? 'disabled' : ''}>
+              Buy Now
+            </button>
+          </div>
+        </div>
+      `;
+      $('#pageContent').classList.remove('hidden');
+      $('#bottomNav').classList.add('hidden');
+      $('#topBar').classList.remove('hidden');
+    }
+
+    // ---------- Cart Actions ----------
+    window.addToCart = (pid, redirectToCart = false) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variant = State.selectedVariant;
+      const qty = parseInt($('#qtyInput').value || 1);
+      const maxStock = variant?.stock ?? p.stock;
+      if (qty > maxStock) return showToast(`Only ${maxStock} available`, 'warning');
+
+      const cartRef = collection(db, 'users', user.uid, 'cart');
+      const q = query(cartRef, where('pid', '==', p.id), where('variantId', '==', variant?.id || ''));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const d = snap.docs[0];
+        await updateDoc(doc(db, 'users', user.uid, 'cart', d.id), { qty: d.data().quantity + qty });
+      } else {
+        await addDoc(ref, {
+          pid: p.id,
+          name: p.name,
+          image: p.images?.[0],
+          price: variant?.price ?? p.price,
+          salePrice: variant?.price ?? p.price,
+          quantity: qty,
+          variantId: variant?.id || '',
+          variantName: variant?.name || '',
+          addedAt: serverTimestamp()
+        });
+      }
+      showToast('Added to Cart!');
+      if (redirectToCart) { closeProductDetail(); navigate('cart'); }
+    };
+
+    window.buyNow = (pid) => addToCart(pid, true);
+
+    // ---------- Cart Actions ----------
+    window.updateCartQty = async (id, qty) => {
+      if (qty < 1) return removeFromCart(id);
+      await updateDoc(doc(db, 'users', user.uid, 'cart', id), { qty });
+    };
+
+    window.removeFromCart = async (id) => {
+      await deleteDoc(doc(db, 'users', user.uid, 'cart', id));
+      showToast('Removed from cart');
+    };
+
+    window.clearCartConfirm = () => {
+      if (confirm('Clear entire cart?')) {
+        const batch = writeBatch(db);
+        State.cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+        await batch.commit();
+        showToast('Cart cleared');
+        renderCartPage();
+    };
+
+    // ---------- Checkout ----------
+    window.checkout = (sub) => {
+      const addresses = State.userData.addresses || [];
+      const html = `
+        <div class="p-6 max-h-[90vh] overflow-y-auto">
+          <h2 class="text-xl font-bold mb-4">Checkout</h2>
+          <div class="space-y-4 mb-6">
+            <h3 class="font-semibold">Delivery Address</h3>
+            ${addresses.length ? addresses.map((a, i) => `
+              <label class="flex items-start gap-3 p-3 border rounded-xl cursor-pointer">
+                <input type="radio" name="addr" value="${i}" class="mt-1 text-primary" ${i===0?'checked':''}>
+                <div><p class="font-medium">${a.name}</p><p class="text-sm text-gray-600">${a.phone}</p><p class="text-sm text-gray-500">${a.line1}, ${a.city} - ${a.pincode}, ${a.state}</p></div>
+              </label>
+            </div>
+            <button onclick="closeModal(modal); openAddressModal()" class="w-full text-primary font-medium"><i class="fas fa-plus mr-1"></i> Add New Address</button>
+          </div>
+
+          <div class="border-t pt-4 mb-4">
+            <h3 class="font-semibold mb-2">Payment Method</h3>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer">
+              <input type="radio" name="pay" value="cod" checked class="text-primary"><div><p class="font-medium">Cash on Delivery (COD)</p><p class="text-sm text-gray-500">Pay when you receive</p></div>
+            </label>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer opacity-50">
+              <input type="radio" name="pay" value="online" class="text-primary" disabled>
+              <div><p class="font-medium">Online Payment (Razorpay)</p><p class="text-sm text-gray-500">Coming Soon</p></div>
+            </label>
+          </div>
+
+          <div class="flex justify-between text-lg font-semibold border-t pt-3">
+            <span>Total</span><span class="text-primary">${fmt(sub)}</span>
+          </div>
+
+          <button onclick="placeOrder(${sub})" class="w-full bg-primary text-white py-3 rounded-xl font-semibold mt-4">
+            Place Order (COD)
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.checkoutModal = modal;
+    };
+
+    // ---------- Address Modal ----------
+    window.openAddressModal = () => {
+      const html = `
+        <div class="p-6">
+          <h2 class="text-xl font-bold mb-4">New Address</h2>
+          <div class="space-y-3">
+            <input id="aName" placeholder="Full Name" class="w-full p-3 border rounded-lg">
+            <input id="aPhone" placeholder="Phone Number" class="w-full p-3 border rounded-lg">
+            <input id="aLine1" placeholder="Address Line 1 (House/Flat No.)" class="w-full p-3 border rounded-lg">
+            <input id="aLine2" placeholder="Address Line 2 (Area/Street)" class="w-full p-3 border rounded-lg">
+            <div class="grid grid-cols-2 gap-3">
+              <input id="aCity" placeholder="City" class="w-full p-3 border rounded-lg">
+              <input id="aState" placeholder="State" class="w-full p-3 border rounded-lg">
+            </div>
+            <input id="aPin" placeholder="Pincode" class="w-full p-3 border rounded-lg">
+            <div class="mt-4 flex gap-2">
+              <button onclick="closeModal(addrModal)" class="flex-1 p-3 border rounded-lg">Cancel</button>
+              <button onclick="saveAddress()" class="flex-1 bg-primary text-white p-3 rounded-lg">Save Address</button>
+            </div>
+          </div>
+        </div>`;
+      const modal = openModal(html);
+      window.addrModal = modal;
+    };
+
+    window.saveAddress = async () => {
+      const addr = {
+        name: $('#aName').value,
+        phone: $('#aPhone').value,
+        line1: $('#aLine1').value,
+        line2: $('#aLine2').value,
+        city: $('#aCity').value,
+        state: $('#aState').value,
+        pincode: $('#aPin').value
+      };
+      if (!addr.name || !addr.phone || !addr.line1 || !addr.city || !addr.state || !addr.pincode) {
+        showToast('Fill all fields', 'warning');
+        return;
+      }
+      await updateDoc(doc(db, 'users', user.uid), { addresses: arrayUnion(addr) });
+      showToast('Address saved!');
+      closeModal(window.addrModal);
+      closeModal(window.checkoutModal);
+      const subtotal = State.cart.reduce((s, i) => s + (i.salePrice || i.price) * i.quantity, 0);
+      openCheckout(subtotal);
+    };
+
+    // ---------- Place Order ----------
+    window.placeOrder = async (sub) => {
+      const addrIdx = document.querySelector('input[name="addr"]:checked')?.value;
+      if (addrIdx === undefined) return showToast('Select an address', 'warning');
+      const address = (State.userData.addresses || []).find(a => +a.id === +addrIdx);
+      if (!address) return showToast('Select an address', 'warning');
+
+      const items = State.cart.map(i => ({
+        productId: i.productId,
+        name: i.name,
+        image: i.img,
+        price: i.salePrice || i.price,
+        quantity: i.quantity,
+        variantId: i.variantId,
+        variantName: i.variantName
+      });
+
+      const batch = writeBatch(db);
+      const orderRef = doc(collection(db, 'orders'));
+      batch.set(orderRef, {
+        userId: user.uid,
+        userName: uData.name,
+        userPhone: address.phone,
+        userEmail: uData.email || '',
+        items,
+        totalAmount: sub,
+        shippingAddress: address,
+        paymentMethod: 'cod',
+        paymentStatus: 'pending',
+        orderStatus: 'placed',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+      await batch.commit();
+      showToast('Order Placed Successfully!');
+      closeModal(window.checkoutModal);
+      renderOrderSuccess(State.orders.find(o => o.id === oid)?.id || 'N/A', sub);
+    };
+
+    // ---------- Order Success Modal ----------
+    window.renderOrderSuccess = (orderId, total) => {
+      const html = `
+        <div class="p-6 text-center">
+          <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-check text-green-600 text-3xl"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-gray-800 mb-1">Order Confirmed!</h2>
+          <p class="text-gray-500 mb-2">Your order has been placed via Cash on Delivery.</p>
+          <p class="text-sm text-gray-400 mb-6">Order ID: <span class="font-mono text-gray-600">${orderId.slice(0,8).toUpperCase()}</span></p>
+          <div class="bg-gray-50 rounded-xl p-4 mt-6">
+            <p class="font-semibold">Amount Payable on Delivery</p>
+            <p class="text-2xl font-bold text-primary mt-1">${fmt(total)}</p>
+          </div>
+          <button onclick="closeModal(successModal)" class="w-full bg-primary text-white py-3 rounded-lg font-semibold mt-4">
+            View My Orders
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.successModal = modal;
+    };
+
+    // ---------- Orders (User) ----------
+    function renderOrdersPage() {
+      renderTopBar('My Orders', { icon: '<i class="fas fa-box text-xl"></i>', action: null }, null);
+      if (orders.length === 0) {
+        $('#pageContent').innerHTML = `<div class="flex flex-col items-center justify-center h-[60vh] text-gray-400 px-4 text-center">
+          <i class="fas fa-box-open text-6xl mb-4"></i>
+          <h3 class="text-xl font-semibold text-gray-600">No Orders Yet</h3>
+          <p class="mt-1">Your placed orders will appear here</p>
+          <button onclick="navigate('home')" class="mt-6 bg-primary text-white px-6 py-3 rounded-xl font-semibold">Start Shopping</button>
+        </div>`;
+        return;
+      }
+      $('#pageContent').innerHTML = `
+        <div class="px-4 py-4 space-y-4">
+          ${State.orders.map(o => `
+            <div class="bg-white rounded-xl p-4 shadow-sm border mb-3">
+              <div class="flex justify-between items-start">
+                <div>
+                  <p class="font-semibold text-gray-800">${o.items?.length} Item${o.items?.length>1?'s':''}</p>
+                  <p class="text-sm text-gray-500">${new Date(o.createdAt?.toDate?.()||o.createdAt).toLocaleDateString('en-IN')}</p>
+                </div>
+                <span class="px-3 py-1 text-xs font-semibold rounded-full ${state.statusColors[o.orderStatus]||'bg-gray-100'}">${o.orderStatus}</span>
+              </div>
+              <div class="flex justify-between mt-3 pt-3 border-t">
+                <span class="font-medium text-gray-600">Total</span>
+                <span class="font-bold text-primary text-lg">${fmt(o.total)}</span>
+              </div>
+            </div>
+          `}.join('')
+      }
+    }
+
+    // ---------- Product Detail ----------
+    window.openProductDetail = (pid) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variants = p.variants || [];
+      const hasVariants = variants.length > 0;
+      const selectedVariant = hasVariants ? variants[0] : null;
+      State.selectedVariant = selectedVariant;
+
+      renderTopBar(p.name, { icon: '<i class="fas fa-user text-xl"></i>', action: 'closeProductDetail()' }, null);
+      $('#pageContent').innerHTML = `
+        <div class="pb-24">
+          <div class="relative aspect-[4/3] bg-gray-100">
+            <div id="detailCarousel" class="h-full overflow-hidden snap-x snap-mandatory flex" style="scroll-snap-type: x mandatory">
+              ${(p.images || []).map((img, i) => `<div class="snap-start w-full h-full flex-shrink-0"><img src="${img}" class="w-full h-full object-cover"></div>`).join('')}
+            </div>
+            ${(p.images || []).length > 1 ? `
+              <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1">
+                ${(p.images || []).map((_, i) => `<button class="w-2 h-2 rounded-full ${i===0?'bg-white':'bg-white/50'}" onclick="scrollCarousel(${i})"></button>`).join('')}
+            </div>
+          </div>
+
+          <div class="p-4 space-y-4">
+            <p class="text-sm text-gray-500 font-medium">${p.category || 'General'}</p>
+            <h2 class="text-xl font-bold text-gray-900">${p.name}</h2>
+            <div class="flex items-baseline gap-2">
+              <span class="text-2xl font-bold text-primary">${fmt(p.salePrice||p.price)}</span>
+              ${p.salePrice ? `<span class="text-gray-400 line-through">${fmt(p.price)}</span>` : ''}
+              ${p.stock > 0 ? `<span class="text-green-600 text-sm font-medium ml-auto">In Stock: ${p.stock}</span>` : ''}
+            </div>
+
+            ${hasVariants ? `
+              <div class="border-t pt-4 mt-4">
+                <h3 class="font-semibold mb-2">Select Variant</h3>
+                <div class="flex flex-wrap gap-2" id="variantButtons">
+                ${variants.map((v, i) => `
+                  <button onclick="selectVariant(${i})" data-idx="${i}" class="variant-btn px-4 py-2 border rounded-lg text-sm ${i===0?'border-primary bg-primary text-white':'border-gray-200'}">
+                    ${v.name || (v.size||'') || (v.color||'') || 'No Variant'} - ${fmt(v.price||p.price)} (Stock: ${v.stock||p.stock})
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="border-t pt-4 mt-4">
+              <div class="flex items-center justify-between">
+                <span class="font-medium">Quantity</span>
+                <div class="flex items-center border rounded-lg overflow-hidden w-12" style="width:120px;">
+                  <button onclick="changeQty(-1)" class="px-4 py-2 bg-gray-100 text-gray-600">-</button>
+                  <input id="qtyInput" type="number" value="1" min="1" max="${selectedVariant?.stock||p.stock||99}" class="w-16 text-center border-x border-gray-200 focus:outline-none" readonly>
+                  <button onclick="changeQty(1)" class="px-4 py-2 bg-gray-100 text-gray-600">+</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200 shadow-lg">
+            <button onclick="addToCart('${p.id}', true)" class="flex-1 bg-primary text-white py-3 rounded-xl font-semibold mt-0">
+              <i class="fas fa-cart-plus mr-2"></i> Add to Cart
+            </button>
+            <button onclick="buyNow('${p.id}')" class="px-6 bg-gray-100 text-gray-800 py-3 rounded-xl font-semibold text-lg border" ${p.stock===0 && !hasVariants ? 'disabled' : ''}>
+              Buy Now
+            </button>
+          </div>
+        </div>
+      `;
+      $('#pageContent').classList.remove('hidden');
+      $('#bottomNav').classList.add('hidden');
+      $('#topBar').classList.remove('hidden');
+    }
+
+    // ---------- Cart Actions ----------
+    window.addToCart = (pid, redirectToCart = false) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variant = State.selectedVariant;
+      const qty = parseInt($('#qtyInput').value || 1);
+      const maxStock = variant?.stock ?? p.stock;
+      if (qty > maxStock) return showToast(`Only ${maxStock} available`, 'warning');
+
+      const cartRef = collection(db, 'users', user.uid, 'cart');
+      const q = query(cartRef, where('pid', '==', p.id), where('variantId', '==', variant?.id || ''));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const d = snap.docs[0];
+        await updateDoc(doc(db, 'users', user.uid, 'cart', d.id), { qty: d.data().quantity + qty });
+      } else {
+        await addDoc(ref, {
+          pid: p.id,
+          name: p.name,
+          image: p.images?.[0],
+          price: variant?.price ?? p.price,
+          salePrice: variant?.price ?? p.price,
+          quantity: qty,
+          variantId: variant?.id || '',
+          variantName: variant?.name || '',
+          addedAt: serverTimestamp()
+        });
+      }
+      showToast('Added to Cart!');
+      if (redirectToCart) { closeProductDetail(); navigate('cart'); }
+    };
+
+    window.buyNow = (pid) => addToCart(pid, true);
+
+    // ---------- Cart Actions ----------
+    window.updateCartQty = async (id, qty) => {
+      if (qty < 1) return removeFromCart(id);
+      await updateDoc(doc(db, 'users', user.uid, 'cart', id), { qty });
+    };
+
+    window.removeFromCart = async (id) => {
+      await deleteDoc(doc(db, 'users', user.uid, 'cart', id));
+      showToast('Removed from cart');
+    };
+
+    window.clearCartConfirm = () => {
+      if (confirm('Clear entire cart?')) {
+        const batch = writeBatch(db);
+        State.cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+        await batch.commit();
+        showToast('Cart cleared');
+        renderCartPage();
+    };
+
+    // ---------- Checkout ----------
+    window.checkout = (sub) => {
+      const addresses = State.userData.addresses || [];
+      const html = `
+        <div class="p-6 max-h-[90vh] overflow-y-auto">
+          <h2 class="text-xl font-bold mb-4">Checkout</h2>
+          <div class="space-y-4 mb-6">
+            <h3 class="font-semibold">Delivery Address</h3>
+            ${addresses.length ? addresses.map((a, i) => `
+              <label class="flex items-start gap-3 p-3 border rounded-xl cursor-pointer">
+                <input type="radio" name="addr" value="${i}" class="mt-1 text-primary" ${i===0?'checked':''}>
+                <div><p class="font-medium">${a.name}</p><p class="text-sm text-gray-600">${a.phone}</p><p class="text-sm text-gray-500">${a.line1}, ${a.city} - ${a.pincode}, ${a.state}</p></div>
+              </label>
+            </div>
+            <button onclick="closeModal(modal); openAddressModal()" class="w-full text-primary font-medium"><i class="fas fa-plus mr-1"></i> Add New Address</button>
+          </div>
+
+          <div class="border-t pt-4 mb-4">
+            <h3 class="font-semibold mb-2">Payment Method</h3>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer">
+              <input type="radio" name="pay" value="cod" checked class="text-primary"><div><p class="font-medium">Cash on Delivery (COD)</p><p class="text-sm text-gray-500">Pay when you receive</p></div>
+            </label>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer opacity-50">
+              <input type="radio" name="pay" value="online" class="text-primary" disabled>
+              <div><p class="font-medium">Online Payment (Razorpay)</p><p class="text-sm text-gray-500">Coming Soon</p></div>
+            </label>
+          </div>
+
+          <div class="flex justify-between text-lg font-semibold border-t pt-3">
+            <span>Total</span><span class="text-primary">${fmt(sub)}</span>
+          </div>
+
+          <button onclick="placeOrder(${sub})" class="w-full bg-primary text-white py-3 rounded-xl font-semibold mt-4">
+            Place Order (COD)
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.checkoutModal = modal;
+    };
+
+    // ---------- Address Modal ----------
+    window.openAddressModal = () => {
+      const html = `
+        <div class="p-6">
+          <h2 class="text-xl font-bold mb-4">New Address</h2>
+          <div class="space-y-3">
+            <input id="aName" placeholder="Full Name" class="w-full p-3 border rounded-lg">
+            <input id="aPhone" placeholder="Phone Number" class="w-full p-3 border rounded-lg">
+            <input id="aLine1" placeholder="Address Line 1 (House/Flat No.)" class="w-full p-3 border rounded-lg">
+            <input id="aLine2" placeholder="Address Line 2 (Area/Street)" class="w-full p-3 border rounded-lg">
+            <div class="grid grid-cols-2 gap-3">
+              <input id="aCity" placeholder="City" class="w-full p-3 border rounded-lg">
+              <input id="aState" placeholder="State" class="w-full p-3 border rounded-lg">
+            </div>
+            <input id="aPin" placeholder="Pincode" class="w-full p-3 border rounded-lg">
+            <div class="mt-4 flex gap-2">
+              <button onclick="closeModal(addrModal)" class="flex-1 p-3 border rounded-lg">Cancel</button>
+              <button onclick="saveAddress()" class="flex-1 bg-primary text-white p-3 rounded-lg">Save Address</button>
+            </div>
+          </div>
+        </div>`;
+      const modal = openModal(html);
+      window.addrModal = modal;
+    };
+
+    window.saveAddress = async () => {
+      const addr = {
+        name: $('#aName').value,
+        phone: $('#aPhone').value,
+        line1: $('#aLine1').value,
+        line2: $('#aLine2').value,
+        city: $('#aCity').value,
+        state: $('#aState').value,
+        pincode: $('#aPin').value
+      };
+      if (!addr.name || !addr.phone || !addr.line1 || !addr.city || !addr.state || !addr.pincode) {
+        showToast('Fill all fields', 'warning');
+        return;
+      }
+      await updateDoc(doc(db, 'users', user.uid), { addresses: arrayUnion(addr) });
+      showToast('Address saved!');
+      closeModal(window.addrModal);
+      closeModal(window.checkoutModal);
+      const subtotal = State.cart.reduce((s, i) => s + (i.salePrice || i.price) * i.quantity, 0);
+      openCheckout(subtotal);
+    };
+
+    // ---------- Place Order ----------
+    window.placeOrder = async (sub) => {
+      const addrIdx = document.querySelector('input[name="addr"]:checked')?.value;
+      if (addrIdx === undefined) return showToast('Select an address', 'warning');
+      const address = (State.userData.addresses || []).find(a => +a.id === +addrIdx);
+      if (!address) return showToast('Select an address', 'warning');
+
+      const items = State.cart.map(i => ({
+        productId: i.productId,
+        name: i.name,
+        image: i.img,
+        price: i.salePrice || i.price,
+        quantity: i.quantity,
+        variantId: i.variantId,
+        variantName: i.variantName
+      });
+
+      const batch = writeBatch(db);
+      const orderRef = doc(collection(db, 'orders'));
+      batch.set(orderRef, {
+        userId: user.uid,
+        userName: uData.name,
+        userPhone: address.phone,
+        userEmail: uData.email || '',
+        items,
+        totalAmount: sub,
+        shippingAddress: address,
+        paymentMethod: 'cod',
+        paymentStatus: 'pending',
+        orderStatus: 'placed',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+      await batch.commit();
+      showToast('Order Placed Successfully!');
+      closeModal(window.checkoutModal);
+      renderOrderSuccess(State.orders.find(o => o.id === oid)?.id || 'N/A', sub);
+    };
+
+    // ---------- Order Success Modal ----------
+    window.renderOrderSuccess = (orderId, total) => {
+      const html = `
+        <div class="p-6 text-center">
+          <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-check text-green-600 text-3xl"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-gray-800 mb-1">Order Confirmed!</h2>
+          <p class="text-gray-500 mb-2">Your order has been placed via Cash on Delivery.</p>
+          <p class="text-sm text-gray-400 mb-6">Order ID: <span class="font-mono text-gray-600">${orderId.slice(0,8).toUpperCase()}</span></p>
+          <div class="bg-gray-50 rounded-xl p-4 mt-6">
+            <p class="font-semibold">Amount Payable on Delivery</p>
+            <p class="text-2xl font-bold text-primary mt-1">${fmt(total)}</p>
+          </div>
+          <button onclick="closeModal(successModal)" class="w-full bg-primary text-white py-3 rounded-lg font-semibold mt-4">
+            View My Orders
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.successModal = modal;
+    };
+
+    // ---------- Orders (User) ----------
+    function renderOrdersPage() {
+      renderTopBar('My Orders', { icon: '<i class="fas fa-box text-xl"></i>', action: null }, null);
+      if (orders.length === 0) {
+        $('#pageContent').innerHTML = `<div class="flex flex-col items-center justify-center h-[60vh] text-gray-400 px-4 text-center">
+          <i class="fas fa-box-open text-6xl mb-4"></i>
+          <h3 class="text-xl font-semibold text-gray-600">No Orders Yet</h3>
+          <p class="mt-1">Your placed orders will appear here</p>
+          <button onclick="navigate('home')" class="mt-6 bg-primary text-white px-6 py-3 rounded-xl font-semibold">Start Shopping</button>
+        </div>`;
+        return;
+      }
+      $('#pageContent').innerHTML = `
+        <div class="px-4 py-4 space-y-4">
+          ${State.orders.map(o => `
+            <div class="bg-white rounded-xl p-4 shadow-sm border mb-3">
+              <div class="flex justify-between items-start">
+                <div>
+                  <p class="font-semibold text-gray-800">${o.items?.length} Item${o.items?.length>1?'s':''}</p>
+                  <p class="text-sm text-gray-500">${new Date(o.createdAt?.toDate?.()||o.createdAt).toLocaleDateString('en-IN')}</p>
+                </div>
+                <span class="px-3 py-1 text-xs font-semibold rounded-full ${state.statusColors[o.orderStatus]||'bg-gray-100'}">${o.orderStatus}</span>
+              </div>
+              <div class="flex justify-between pt-2 mt-3">
+                <span class="font-medium text-gray-600">Total</span>
+                <span class="font-bold text-primary text-lg">${fmt(o.total)}</span>
+              </div>
+            </div>
+          `}.join('')
+      }
+    }
+
+    // ---------- Product Detail ----------
+    window.openProductDetail = (pid) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variants = p.variants || [];
+      const hasVariants = variants.length > 0;
+      const selectedVariant = hasVariants ? variants[0] : null;
+      State.selectedVariant = selectedVariant;
+
+      renderTopBar(p.name, { icon: '<i class="fas fa-user text-xl"></i>', action: 'closeProductDetail()' }, null);
+      $('#pageContent').innerHTML = `
+        <div class="pb-24">
+          <div class="relative aspect-[4/3] bg-gray-100">
+            <div id="detailCarousel" class="h-full overflow-hidden snap-x snap-mandatory flex" style="scroll-snap-type: x mandatory">
+              ${(p.images || []).map((img, i) => `<div class="snap-start w-full h-full flex-shrink-0"><img src="${img}" class="w-full h-full object-cover"></div>`).join('')}
+            </div>
+            ${(p.images || []).length > 1 ? `
+              <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1">
+                ${(p.images || []).map((_, i) => `<button class="w-2 h-2 rounded-full ${i===0?'bg-white':'bg-white/50'}" onclick="scrollCarousel(${i})"></button>`).join('')}
+              </div>
+            </div>
+
+            <div class="p-4 space-y-4">
+              <p class="text-sm text-gray-500 font-medium">${p.category || 'General'}</p>
+              <h2 class="text-xl font-bold text-gray-900">${p.name}</h2>
+              <div class="flex items-baseline gap-2">
+                <span class="text-2xl font-bold text-primary">${fmt(p.salePrice||p.price)}</span>
+                ${p.salePrice ? `<span class="text-gray-400 line-through">${fmt(p.price)}</span>` : ''}
+                ${p.stock > 0 ? `<span class="text-green-600 text-sm font-medium ml-auto">In Stock: ${p.stock}</span>` : ''}
+              </div>
+
+              ${hasVariants ? `
+                <div class="border-t pt-4 mt-4">
+                  <h3 class="font-semibold mb-2">Select Variant</h3>
+                  <div class="flex flex-wrap gap-2" id="variantButtons">
+                    ${variants.map((v, i) => `
+                      <button onclick="selectVariant(${i})" data-idx="${i}" class="variant-btn px-4 py-2 border rounded-lg text-sm ${i===0?'border-primary bg-primary text-white':'border-gray-200'}">
+                        ${v.name || (v.size||'') || (v.color||'') || 'No Variant'} - ${fmt(v.price||p.price)} (Stock: ${v.stock||p.stock})
+                      </button>
+                    `).join('')
+                `).join('')}</div>
+
+                <div class="border-t pt-4 mt-4">
+                  <div class="flex items-center justify-between">
+                    <span class="font-medium">Quantity</span>
+                    <div class="flex items-center border rounded-lg overflow-hidden w-12" style="width:120px;">
+                      <button onclick="changeQty(-1)" class="px-4 py-2 bg-gray-100 text-gray-600">-</button>
+                      <input id="qtyInput" type="number" value="1" min="1" max="${selectedVariant?.stock||p.stock||99}" class="w-16 text-center border-x border-gray-200 focus:outline-none" readonly>
+                      <button onclick="changeQty(1)" class="px-4 py-2 bg-gray-100 text-gray-600">+</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200 shadow-lg">
+            <button onclick="addToCart('${p.id}', true)" class="flex-1 bg-primary text-white py-3 rounded-xl font-semibold mt-0">
+              <i class="fas fa-cart-plus mr-2"></i> Add to Cart
+            </button>
+            <button onclick="buyNow('${p.id}')" class="px-6 bg-gray-100 text-gray-800 py-3 rounded-xl font-semibold text-lg border" ${p.stock===0 && !hasVariants ? 'disabled' : ''}>
+              Buy Now
+            </button>
+          </div>
+        </div>
+      `;
+      $('#pageContent').classList.remove('hidden');
+      $('#bottomNav').classList.add('hidden');
+      $('#topBar').classList.remove('hidden');
+    }
+
+    // ---------- Cart Actions ----------
+    window.addToCart = (pid, redirectToCart = false) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variant = State.selectedVariant;
+      const qty = parseInt($('#qtyInput').value || 1);
+      const maxStock = variant?.stock ?? p.stock;
+      if (qty > maxStock) return showToast(`Only ${maxStock} available`, 'warning');
+
+      const cartRef = collection(db, 'users', user.uid, 'cart');
+      const q = query(cartRef, where('pid', '==', p.id), where('variantId', '==', variant?.id || ''));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const d = snap.docs[0];
+        await updateDoc(doc(db, 'users', user.uid, 'cart', d.id), { qty: d.data().quantity + qty });
+      } else {
+        await addDoc(ref, {
+          pid: p.id,
+          name: p.name,
+          image: p.images?.[0],
+          price: variant?.price ?? p.price,
+          salePrice: variant?.price ?? p.price,
+          quantity: qty,
+          variantId: variant?.id || '',
+          variantName: variant?.name || '',
+          addedAt: serverTimestamp()
+        });
+      }
+      showToast('Added to Cart!');
+      if (redirectToCart) { closeProductDetail(); navigate('cart'); }
+    };
+
+    window.buyNow = (pid) => addToCart(pid, true);
+
+    // ---------- Cart Actions ----------
+    window.updateCartQty = async (id, qty) => {
+      if (qty < 1) return removeFromCart(id);
+      await updateDoc(doc(db, 'users', user.uid, 'cart', id), { qty });
+    };
+
+    window.removeFromCart = async (id) => {
+      await deleteDoc(doc(db, 'users', user.uid, 'cart', id));
+      showToast('Removed from cart');
+    };
+
+    window.clearCartConfirm = () => {
+      if (confirm('Clear entire cart?')) {
+        const batch = writeBatch(db);
+        State.cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+        await batch.commit();
+        showToast('Cart cleared');
+        renderCartPage();
+    };
+
+    // ---------- Checkout ----------
+    window.checkout = (sub) => {
+      const addresses = State.userData.addresses || [];
+      const html = `
+        <div class="p-6 max-h-[90vh] overflow-y-auto">
+          <h2 class="text-xl font-bold mb-4">Checkout</h2>
+          <div class="space-y-4 mb-6">
+            <h3 class="font-semibold">Delivery Address</h3>
+            ${addresses.length ? addresses.map((a, i) => `
+              <label class="flex items-start gap-3 p-3 border rounded-xl cursor-pointer">
+                <input type="radio" name="addr" value="${i}" class="mt-1 text-primary" ${i===0?'checked':''}>
+                <div><p class="font-medium">${a.name}</p><p class="text-sm text-gray-600">${a.phone}</p><p class="text-sm text-gray-500">${a.line1}, ${a.city} - ${a.pincode}, ${a.state}</p></div>
+              </label>
+            </div>
+            <button onclick="closeModal(modal); openAddressModal()" class="w-full text-primary font-medium"><i class="fas fa-plus mr-1"></i> Add New Address</button>
+          </div>
+
+          <div class="border-t pt-4 mb-4">
+            <h3 class="font-semibold mb-2">Payment Method</h3>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer">
+              <input type="radio" name="pay" value="cod" checked class="text-primary"><div><p class="font-medium">Cash on Delivery (COD)</p><p class="text-sm text-gray-500">Pay when you receive</p></div>
+            </label>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer opacity-50">
+              <input type="radio" name="pay" value="online" class="text-primary" disabled>
+              <div><p class="font-medium">Online Payment (Razorpay)</p><p class="text-sm text-gray-500">Coming Soon</p></div>
+            </label>
+          </div>
+
+          <div class="flex justify-between text-lg font-semibold border-t pt-3">
+            <span>Total</span><span class="text-primary">${fmt(sub)}</span>
+          </div>
+
+          <button onclick="placeOrder(${sub})" class="w-full bg-primary text-white py-3 rounded-xl font-semibold mt-4">
+            Place Order (COD)
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.checkoutModal = modal;
+    };
+
+    // ---------- Address Modal ----------
+    window.openAddressModal = () => {
+      const html = `
+        <div class="p-6">
+          <h2 class="text-xl font-bold mb-4">New Address</h2>
+          <div class="space-y-3">
+            <input id="aName" placeholder="Full Name" class="w-full p-3 border rounded-lg">
+            <input id="aPhone" placeholder="Phone Number" class="w-full p-3 border rounded-lg">
+            <input id="aLine1" placeholder="Address Line 1 (House/Flat No.)" class="w-full p-3 border rounded-lg">
+            <input id="aLine2" placeholder="Address Line 2 (Area/Street)" class="w-full p-3 border rounded-lg">
+            <div class="grid grid-cols-2 gap-3">
+              <input id="aCity" placeholder="City" class="w-full p-3 border rounded-lg">
+              <input id="aState" placeholder="State" class="w-full p-3 border rounded-lg">
+            </div>
+            <input id="aPin" placeholder="Pincode" class="w-full p-3 border rounded-lg">
+            <div class="mt-4 flex gap-2">
+              <button onclick="closeModal(addrModal)" class="flex-1 p-3 border rounded-lg">Cancel</button>
+              <button onclick="saveAddress()" class="flex-1 bg-primary text-white p-3 rounded-lg">Save Address</button>
+            </div>
+          </div>
+        </div>`;
+      const modal = openModal(html);
+      window.addrModal = modal;
+    };
+
+    window.saveAddress = async () => {
+      const addr = {
+        name: $('#aName').value,
+        phone: $('#aPhone').value,
+        line1: $('#aLine1').value,
+        line2: $('#aLine2').value,
+        city: $('#aCity').value,
+        state: $('#aState').value,
+        pincode: $('#aPin').value
+      };
+      if (!addr.name || !addr.phone || !addr.line1 || !addr.city || !addr.state || !addr.pincode) {
+        showToast('Fill all fields', 'warning');
+        return;
+      }
+      await updateDoc(doc(db, 'users', user.uid), { addresses: arrayUnion(addr) });
+      showToast('Address saved!');
+      closeModal(window.addrModal);
+      closeModal(window.checkoutModal);
+      const subtotal = State.cart.reduce((s, i) => s + (i.salePrice || i.price) * i.quantity, 0);
+      openCheckout(subtotal);
+    };
+
+    // ---------- Place Order ----------
+    window.placeOrder = async (sub) => {
+      const addrIdx = document.querySelector('input[name="addr"]:checked')?.value;
+      if (addrIdx === undefined) return showToast('Select an address', 'warning');
+      const address = (State.userData.addresses || []).find(a => +a.id === +addrIdx);
+      if (!address) return showToast('Select an address', 'warning');
+
+      const items = State.cart.map(i => ({
+        productId: i.productId,
+        name: i.name,
+        image: i.img,
+        price: i.salePrice || i.price,
+        quantity: i.quantity,
+        variantId: i.variantId,
+        variantName: i.variantName
+      });
+
+      const batch = writeBatch(db);
+      const orderRef = doc(collection(db, 'orders'));
+      batch.set(orderRef, {
+        userId: user.uid,
+        userName: uData.name,
+        userPhone: address.phone,
+        userEmail: uData.email || '',
+        items,
+        totalAmount: sub,
+        shippingAddress: address,
+        paymentMethod: 'cod',
+        paymentStatus: 'pending',
+        orderStatus: 'placed',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+      await batch.commit();
+      showToast('Order Placed Successfully!');
+      closeModal(window.checkoutModal);
+      renderOrderSuccess(State.orders.find(o => o.id === oid)?.id || 'N/A', sub);
+    };
+
+    // ---------- Order Success Modal ----------
+    window.renderOrderSuccess = (orderId, total) => {
+      const html = `
+        <div class="p-6 text-center">
+          <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-check text-green-600 text-3xl"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-gray-800 mb-1">Order Confirmed!</h2>
+          <p class="text-gray-500 mb-2">Your order has been placed via Cash on Delivery.</p>
+          <p class="text-sm text-gray-400 mb-6">Order ID: <span class="font-mono text-gray-600">${orderId.slice(0,8).toUpperCase()}</span></p>
+          <div class="bg-gray-50 rounded-xl p-4 mt-6">
+            <p class="font-semibold">Amount Payable on Delivery</p>
+            <p class="text-2xl font-bold text-primary mt-1">${fmt(total)}</p>
+          </div>
+          <button onclick="closeModal(successModal)" class="w-full bg-primary text-white py-3 rounded-lg font-semibold mt-4">
+            View My Orders
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.successModal = modal;
+    };
+
+    // ---------- Orders (User) ----------
+    function renderOrdersPage() {
+      renderTopBar('My Orders', { icon: '<i class="fas fa-box text-xl"></i>', action: null }, null);
+      if (orders.length === 0) {
+        $('#pageContent').innerHTML = `<div class="flex flex-col items-center justify-center h-[60vh] text-gray-400 px-4 text-center">
+          <i class="fas fa-box-open text-6xl mb-4"></i>
+          <h3 class="text-xl font-semibold text-gray-600">No Orders Yet</h3>
+          <p class="mt-1">Your placed orders will appear here</p>
+          <button onclick="navigate('home')" class="mt-6 bg-primary text-white px-6 py-3 rounded-xl font-semibold">Start Shopping</button>
+        </div>`;
+        return;
+      }
+      $('#pageContent').innerHTML = `
+        <div class="px-4 py-4 space-y-4">
+          ${State.orders.map(o => `
+            <div class="bg-white rounded-xl p-4 shadow-sm border mb-3">
+              <div class="flex justify-between items-start">
+                <div>
+                  <p class="font-semibold text-gray-800">${o.items?.length} Item${o.items?.length>1?'s':''}</p>
+                  <p class="text-sm text-gray-500">${new Date(o.createdAt?.toDate?.()||o.createdAt).toLocaleDateString('en-IN')}</p>
+                </div>
+                <span class="px-3 py-1 text-xs font-semibold rounded-full ${state.statusColors[o.orderStatus]||'bg-gray-100'}">${o.orderStatus}</span>
+              </div>
+              <div class="flex justify-between pt-2 mt-3">
+                <span class="font-medium text-gray-600">Total</span>
+                <span class="font-bold text-primary text-lg">${fmt(o.total)}</span>
+              </div>
+            </div>
+          `}.join('')
+      }
+    }
+
+    // ---------- Product Detail ----------
+    window.openProductDetail = (pid) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variants = p.variants || [];
+      const hasVariants = variants.length > 0;
+      const selectedVariant = hasVariants ? variants[0] : null;
+      State.selectedVariant = selectedVariant;
+
+      renderTopBar(p.name, { icon: '<i class="fas fa-user text-xl"></i>', action: 'closeProductDetail()' }, null);
+      $('#pageContent').innerHTML = `
+        <div class="pb-24">
+          <div class="relative aspect-[4/3] bg-gray-100">
+            <div id="detailCarousel" class="h-full overflow-hidden snap-x snap-mandatory flex" style="scroll-snap-type: x mandatory">
+              ${(p.images || []).map((img, i) => `<div class="snap-start w-full h-full flex-shrink-0"><img src="${img}" class="w-full h-full object-cover"></div>`).join('')}
+            </div>
+            ${(p.images || []).length > 1 ? `
+              <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1">
+                ${(p.images || []).map((_, i) => `<button class="w-2 h-2 rounded-full ${i===0?'bg-white':'bg-white/50'}" onclick="scrollCarousel(${i})"></button>`).join('')}
+            </div>
+          </div>
+
+          <div class="p-4 space-y-4">
+            <p class="text-sm text-gray-500 font-medium">${p.category || 'General'}</p>
+            <h2 class="text-xl font-bold text-gray-900">${p.name}</h2>
+            <div class="flex items-baseline gap-2">
+              <span class="text-2xl font-bold text-primary">${fmt(p.salePrice||p.price)}</span>
+              ${p.salePrice ? `<span class="text-gray-400 line-through">${fmt(p.price)}</span>` : ''}
+              ${p.stock > 0 ? `<span class="text-green-600 text-sm font-medium ml-auto">In Stock: ${p.stock}</span>` : ''}
+            </div>
+
+            ${hasVariants ? `
+              <div class="border-t pt-4 mt-4">
+                <h3 class="font-semibold mb-2">Select Variant</h3>
+                <div class="flex flex-wrap gap-2" id="variantButtons">
+                ${variants.map((v, i) => `
+                  <button onclick="selectVariant(${i})" data-idx="${i}" class="variant-btn px-4 py-2 border rounded-lg text-sm ${i===0?'border-primary bg-primary text-white':'border-gray-200'}">
+                    ${v.name || (v.size||'') || (v.color||'') || 'No Variant'} - ${fmt(v.price||p.price)} (Stock: ${v.stock||p.stock})
+                  </button>
+                `).join('')}</div>
+              ` : ''}
+
+              <div class="border-t pt-4 mt-4">
+                <div class="flex items-center justify-between">
+                  <span class="font-medium">Quantity</span>
+                  <div class="flex items-center border rounded-lg overflow-hidden w-12" style="width:120px;">
+                    <button onclick="changeQty(-1)" class="px-4 py-2 bg-gray-100 text-gray-600">-</button>
+                    <input id="qtyInput" type="number" value="1" min="1" max="${selectedVariant?.stock||p.stock||99}" class="w-16 text-center border-x border-gray-200 focus:outline-none" readonly>
+                    <button onclick="changeQty(1)" class="px-4 py-2 bg-gray-100 text-gray-600">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200 shadow-lg">
+                <button onclick="addToCart('${p.id}', true)" class="flex-1 bg-primary text-white py-3 rounded-xl font-semibold mt-0">
+                  <i class="fas fa-cart-plus mr-2"></i> Add to Cart
+                </button>
+                <button onclick="buyNow('${p.id}')" class="px-6 bg-gray-100 text-gray-800 py-3 rounded-xl font-semibold text-lg border" ${p.stock===0 && !hasVariants ? 'disabled' : ''}>
+                  Buy Now
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      $('#pageContent').classList.remove('hidden');
+      $('#bottomNav').classList.add('hidden');
+      $('#topBar').classList.remove('hidden');
+    }
+
+    // ---------- Cart Actions ----------
+    window.addToCart = (pid, redirectToCart = false) => {
+      const p = State.products.find(x => x.id === pid);
+      if (!p) return;
+      const variant = State.selectedVariant;
+      const qty = parseInt($('#qtyInput').value || 1);
+      const maxStock = variant?.stock ?? p.stock;
+      if (qty > maxStock) return showToast(`Only ${maxStock} available`, 'warning');
+
+      const cartRef = collection(db, 'users', user.uid, 'cart');
+      const q = query(cartRef, where('pid', '==', p.id), where('variantId', '==', variant?.id || ''));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const d = snap.docs[0];
+        await updateDoc(doc(db, 'users', user.uid, 'cart', d.id), { qty: d.data().quantity + qty });
+      } else {
+        await addDoc(ref, {
+          pid: p.id,
+          name: p.name,
+          image: p.images?.[0],
+          price: variant?.price ?? p.price,
+          salePrice: variant?.price ?? p.price,
+          quantity: qty,
+          variantId: variant?.id || '',
+          variantName: variant?.name || '',
+          addedAt: serverTimestamp()
+        });
+      }
+      showToast('Added to Cart!');
+      if (redirectToCart) { closeProductDetail(); navigate('cart'); }
+    };
+
+    window.buyNow = (pid) => addToCart(pid, true);
+
+    // ---------- Cart Actions ----------
+    window.updateCartQty = async (id, qty) => {
+      if (qty < 1) return removeFromCart(id);
+      await updateDoc(doc(db, 'users', user.uid, 'cart', id), { qty });
+    };
+
+    window.removeFromCart = async (id) => {
+      await deleteDoc(doc(db, 'users', user.uid, 'cart', id));
+      showToast('Removed from cart');
+    };
+
+    window.clearCartConfirm = () => {
+      if (confirm('Clear entire cart?')) {
+        const batch = writeBatch(db);
+        State.cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+        await batch.commit();
+        showToast('Cart cleared');
+        renderCartPage();
+    };
+
+    // ---------- Checkout ----------
+    window.checkout = (sub) => {
+      const addresses = State.userData.addresses || [];
+      const html = `
+        <div class="p-6 max-h-[90vh] overflow-y-auto">
+          <h2 class="text-xl font-bold mb-4">Checkout</h2>
+          <div class="space-y-4 mb-6">
+            <h3 class="font-semibold">Delivery Address</h3>
+            ${addresses.length ? addresses.map((a, i) => `
+              <label class="flex items-start gap-3 p-3 border rounded-xl cursor-pointer">
+                <input type="radio" name="addr" value="${i}" class="mt-1 text-primary" ${i===0?'checked':''}>
+                <div><p class="font-medium">${a.name}</p><p class="text-sm text-gray-600">${a.phone}</p><p class="text-sm text-gray-500">${a.line1}, ${a.city} - ${a.pincode}, ${a.state}</p></div>
+              </label>
+            </div>
+            <button onclick="closeModal(modal); openAddressModal()" class="w-full text-primary font-medium"><i class="fas fa-plus mr-1"></i> Add New Address</button>
+          </div>
+
+          <div class="border-t pt-4 mb-4">
+            <h3 class="font-semibold mb-2">Payment Method</h3>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer">
+              <input type="radio" name="pay" value="cod" checked class="text-primary"><div><p class="font-medium">Cash on Delivery (COD)</p><p class="text-sm text-gray-500">Pay when you receive</p></div>
+            </label>
+            <label class="flex items-center gap-3 p-3 border rounded-xl cursor-pointer opacity-50">
+              <input type="radio" name="pay" value="online" class="text-primary" disabled>
+              <div><p class="font-medium">Online Payment (Razorpay)</p><p class="text-sm text-gray-500">Coming Soon</p></div>
+            </label>
+          </div>
+
+          <div class="flex justify-between text-lg font-semibold border-t pt-3">
+            <span>Total</span><span class="text-primary">${fmt(sub)}</span>
+          </div>
+
+          <button onclick="placeOrder(${sub})" class="w-full bg-primary text-white py-3 rounded-xl font-semibold mt-4">
+            Place Order (COD)
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.checkoutModal = modal;
+    };
+
+    // ---------- Address Modal ----------
+    window.openAddressModal = () => {
+      const html = `
+        <div class="p-6">
+          <h2 class="text-xl font-bold mb-4">New Address</h2>
+          <div class="space-y-3">
+            <input id="aName" placeholder="Full Name" class="w-full p-3 border rounded-lg">
+            <input id="aPhone" placeholder="Phone Number" class="w-full p-3 border rounded-lg">
+            <input id="aLine1" placeholder="Address Line 1 (House/Flat No.)" class="w-full p-3 border rounded-lg">
+            <input id="aLine2" placeholder="Address Line 2 (Area/Street)" class="w-full p-3 border rounded-lg">
+            <div class="grid grid-cols-2 gap-3">
+              <input id="aCity" placeholder="City" class="w-full p-3 border rounded-lg">
+              <input id="aState" placeholder="State" class="w-full p-3 border rounded-lg">
+            </div>
+            <input id="aPin" placeholder="Pincode" class="w-full p-3 border rounded-lg">
+            <div class="mt-4 flex gap-2">
+              <button onclick="closeModal(addrModal)" class="flex-1 p-3 border rounded-lg">Cancel</button>
+              <button onclick="saveAddress()" class="flex-1 bg-primary text-white p-3 rounded-lg">Save Address</button>
+            </div>
+          </div>
+        </div>`;
+      const modal = openModal(html);
+      window.addrModal = modal;
+    };
+
+    window.saveAddress = async () => {
+      const addr = {
+        name: $('#aName').value,
+        phone: $('#aPhone').value,
+        line1: $('#aLine1').value,
+        line2: $('#aLine2').value,
+        city: $('#aCity').value,
+        state: $('#aState').value,
+        pincode: $('#aPin').value
+      };
+      if (!addr.name || !addr.phone || !addr.line1 || !addr.city || !addr.state || !addr.pincode) {
+        showToast('Fill all fields', 'warning');
+        return;
+      }
+      await updateDoc(doc(db, 'users', user.uid), { addresses: arrayUnion(addr) });
+      showToast('Address saved!');
+      closeModal(window.addrModal);
+      closeModal(window.checkoutModal);
+      const subtotal = State.cart.reduce((s, i) => s + (i.salePrice || i.price) * i.quantity, 0);
+      openCheckout(subtotal);
+    };
+
+    // ---------- Place Order ----------
+    window.placeOrder = async (sub) => {
+      const addrIdx = document.querySelector('input[name="addr"]:checked')?.value;
+      if (addrIdx === undefined) return showToast('Select an address', 'warning');
+      const address = (State.userData.addresses || []).find(a => +a.id === +addrIdx);
+      if (!address) return showToast('Select an address', 'warning');
+
+      const items = State.cart.map(i => ({
+        productId: i.productId,
+        name: i.name,
+        image: i.img,
+        price: i.salePrice || i.price,
+        quantity: i.quantity,
+        variantId: i.variantId,
+        variantName: i.variantName
+      });
+
+      const batch = writeBatch(db);
+      const orderRef = doc(collection(db, 'orders'));
+      batch.set(orderRef, {
+        userId: user.uid,
+        userName: uData.name,
+        userPhone: address.phone,
+        userEmail: uData.email || '',
+        items,
+        totalAmount: sub,
+        shippingAddress: address,
+        paymentMethod: 'cod',
+        paymentStatus: 'pending',
+        orderStatus: 'placed',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      cart.forEach(i => batch.delete(doc(db, 'users', user.uid, 'cart', i.id)));
+      await batch.commit();
+      showToast('Order Placed Successfully!');
+      closeModal(window.checkoutModal);
+      renderOrderSuccess(State.orders.find(o => o.id === oid)?.id || 'N/A', sub);
+    };
+
+    // ---------- Order Success Modal ----------
+    window.renderOrderSuccess = (orderId, total) => {
+      const html = `
+        <div class="p-6 text-center">
+          <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <i class="fas fa-check text-green-600 text-3xl"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-gray-800 mb-1">Order Confirmed!</h2>
+          <p class="text-gray-500 mb-2">Your order has been placed via Cash on Delivery.</p>
+          <p class="text-sm text-gray-400 mb-6">Order ID: <span class="font-mono text-gray-600">${orderId.slice(0,8).toUpperCase()}</span></p>
+          <div class="bg-gray-50 rounded-xl p-4 mt-6">
+            <p class="font-semibold">Amount Payable on Delivery</p>
+            <p class="text-2xl font-bold text-primary mt-1">${fmt(total)}</p>
+          </div>
+          <button onclick="closeModal(successModal)" class="w-full bg-primary text-white py-3 rounded-lg font-semibold mt-4">
+            View My Orders
+          </button>
+        </div>`;
+      const modal = openModal(html);
+      window.successModal = modal;
+    };
+
+    // ---------- Orders (User) ----------
+    function renderOrdersPage() {
+      renderTopBar('My Orders', { icon: '<i class="fas fa-box text-xl"></i>', action: null }, null);
+      if (orders.length === 0) {
+        $('#pageContent').innerHTML = `<div class="flex flex-col items-center justify-center h-[60vh] text-gray-400 px-4 text-center">
+          <i class="fas fa-box-open text-
