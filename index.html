@@ -114,17 +114,18 @@ if(S.page==='home')renderGrid();
 const head=t=>`<h1 class="text-xl font-bold px-4 pt-5 pb-3">${t}</h1>`;
 const empty=(i,t)=>`<div class="text-center text-gray-400 py-20 px-6"><div class="text-5xl mb-2">${i}</div>${t}</div>`;
 
-// ---------- home ----------
-const cats=()=>['All',...new Set(S.products.filter(p=>p.isActive!==false).map(p=>p.category).filter(Boolean))];
-function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded-b-3xl"><p class="text-sm opacity-90">नमस्ते ${esc(uname())}</p><h1 class="text-2xl font-bold mb-3">MyShop Pro</h1>
-<input value="${esc(S.q)}" oninput="setQ(this.value)" placeholder="प्रोडक्ट खोजें…" class="w-full p-3 rounded-xl text-ink focus:outline-none"></div>
-<div class="flex gap-2 overflow-x-auto px-4 py-3">${cats().map(c=>`<button onclick="setCat(this.dataset.c)" data-c="${esc(c)}" class="chip ${S.cat===c?'sel':''}">${esc(c)}</button>`).join('')}</div>
-<div id="grid" class="grid grid-cols-2 gap-3 px-4"></div>`}
-function renderGrid(){const g=$('#grid');if(!g)return
+// ---------- home ---------
+const cats=['All',...new Set(S.products.filter(p=>p.isActive!==false).map(p=>p.category))];
+function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-3">
+  <input value="${esc(S.q)}" oninput="setQ(this.value)" placeholder="प्रोडक्ट खोजें...">
+  <div class="flex gap-2 overflow-x-auto px-4 py-3">${cats.map(c=>`<button onclick="setCat('${c}')" class="${S.cat===c?'btn-active':'btn'}">${c}</button>`).join('')}</div>
+</div>
+<div id="grid" class="grid grid-cols-2 gap-3 p-4"></div>`;}
+function renderGrid(){const g=$('#grid');if(!g)return;
+const l=S.products.filter(p=>(!p.isActive||p.isActive==='true')&&(S.cat==='All'||p.category===S.cat));
 g.innerHTML=l.length?l.map(p=>`<button onclick="openProduct('${p.id}')"><img src="${esc(p.im())}" alt="" loading="lazy" class="w-full h-56 object-cover"><div class="p-3"><p class="text-sm font-medium truncate">${esc(p.name)}</p><p class="font-bold">${fmt(p.price)}</p></div>`).join('') : empty(g, 'कोई प्रोडक्ट नहीं मिला');
 window.setQ=v=>{S.q=v;renderGrid()};
-window.setCat=c=>{S.cat=c;renderGrid()};
-
+window.setCat=c=>{S.cat=c;renderGrid()};}
 window.openProduct=id=>{const p=S.products.find(x=>x.id===id);if(!p)return;const v=p.variants||[];
 modal(`<img src="${esc(im(p))}" alt="" class="w-full h-56 object-cover rounded-2xl mb-3 bg-gray-100"><h2 class="text-xl font-bold pr-6">${esc(p.name)}</h2>
 <p class="text-primary text-2xl font-bold">${fmt(price(p))}</p><p class="text-sm text-gray-600 my-2">${esc(p.description)}</p>
