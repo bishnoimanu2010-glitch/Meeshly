@@ -167,7 +167,48 @@ S.cart.forEach(c=>b.delete(doc(db,'users',S.user.uid,'cart',c.id)));
 try{await b.commit();closeModal();toast('ऑर्डर हो गया ✅');nav('orders')}catch(e){toast('ऑर्डर नहीं हुआ: '+e.code)}};
 
 function settings() {
-return head('Settings') + '<div class="p-4"><h1 class="text-xl font-bold">Settings</h1><p>Settings page content.</p></div>';
+function settings() {
+  return head('Settings') + `
+  <div class="p-4 space-y-4">
+    <h1 class="text-xl font-bold">Settings</h1>
+    
+    <div>
+      <label class="block text-sm font-medium">नाम</label>
+      <input type="text" id="setName" value="\${user.name || ''}" class="border p-2 w-full rounded">
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium">फ़ोन नंबर</label>
+      <input type="tel" id="setPhone" value="\${user.phone || ''}" class="border p-2 w-full rounded">
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium">Gmail</label>
+      <input type="email" id="setEmail" value="\${user.email || ''}" class="border p-2 w-full rounded">
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium">भाषा चुनें</label>
+      <select id="setLang" class="border p-2 w-full rounded">
+        <option value="hi" \${user.lang === 'hi' ? 'selected' : ''}>Hindi</option>
+        <option value="en" \${user.lang === 'en' ? 'selected' : ''}>English</option>
+        <option value="es" \${user.lang === 'es' ? 'selected' : ''}>Spanish</option>
+        <option value="fr" \${user.lang === 'fr' ? 'selected' : ''}>French</option>
+        <option value="de" \${user.lang === 'de' ? 'selected' : ''}>German</option>
+        <option value="zh" \${user.lang === 'zh' ? 'selected' : ''}>Chinese</option>
+        <option value="ja" \${user.lang === 'ja' ? 'selected' : ''}>Japanese</option>
+        <option value="ru" \${user.lang === 'ru' ? 'selected' : ''}>Russian</option>
+        <option value="ar" \${user.lang === 'ar' ? 'selected' : ''}>Arabic</option>
+        <option value="pt" \${user.lang === 'pt' ? 'selected' : ''}>Portuguese</option>
+      </select>
+    </div>
+
+    <button onclick="triggerPasswordReset()" class="text-blue-500 underline text-sm">पासवर्ड बदलें</button>
+
+    <button onclick="saveSettings()" class="bg-primary text-white p-2 w-full rounded font-bold">सेव करें</button>
+  </div>
+  `;
+}
 }
   // ---------- orders & account ----------
 const stat={placed:'bg-blue-100 text-blue-700',confirmed:'bg-indigo-100 text-indigo-700',shipped:'bg-amber-100 text-amber-700',delivered:'bg-green-100 text-green-700',cancelled:'bg-red-100 text-red-700'};
