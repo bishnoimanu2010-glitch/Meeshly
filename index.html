@@ -90,7 +90,7 @@ window.logout=()=>signOut(auth);
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 onAuthStateChanged(auth,u=>{
-S.unsubs.forEach(f=>f());S.unsubs=[];S.user=u;S.me=null;S.adm=false;S.mk=0;S.page='home';
+S.unsubs?.forEach(f=>f());S.unsubs=[];S.user=u;S.me=null;S.adm=false;S.mk=0;S.page='home';
 if(!u)return authPage();
 sub(doc(db,'users',u.uid),s=>{if(!s.exists()&&!S.mk){S.mk=1;setDoc(doc(db,'users',u.uid),{email:u.email||'',role:'user',addresses:[],createdAt:serverTimestamp()},{merge:true}).catch(()=>{})}
 S.me=s.exists()?s.data():{role:'user',addresses:[]};
