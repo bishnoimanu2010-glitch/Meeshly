@@ -24,13 +24,13 @@
 <!--
 FIRESTORE RULES (Firebase console > Firestore > Rules mein paste karein):
 rules_version='2'; service cloud.firestore { match /databases/{db}/documents {
-  function admin(){ return request.auth!=null && request.auth.token.email in ['bishnoimanu2010@gmail.com','mkstarbishnoi@gmail.com']; }
+  function admin(){ return request.auth!=null && request.auth.token.email_verified==true && request.auth.token.email in ['bishnoimanu2010@gmail.com','mkstarbishnoi@gmail.com']; }
   match /products/{id}   { allow read: if true; allow write: if request.auth!=null && admin(); }
   match /users/{u}       { allow read: if request.auth.uid==u || admin();
                            allow create: if request.auth.uid==u && request.resource.data.role=='user';
                            allow update: if request.auth.uid==u && request.resource.data.role==resource.data.role; }
   match /users/{u}/cart/{c} { allow read, write: if request.auth.uid==u; }
-  match /orders/{o}      { allow create: if request.auth.uid==request.resource.data.userId;
+  match /orders/{o}      { allow create: if request.auth.uid==request.resource.data.userId && request.auth.token.email_verified==true;
                            allow read: if request.auth.uid==resource.data.userId || admin();
                            allow update: if admin(); }
 }}
@@ -44,7 +44,7 @@ Admin sirf upar likhe do Email hain (ADMINS list + rules). Dono pehle Sign up ka
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,collection,doc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,serverTimestamp,writeBatch,arrayUnion} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app=initializeApp({apiKey:"AIzaSyD88v0s_E8fm41so4nW5h-_L5GCfUOpeE0",authDomain:"my-shop-ankit-wali.firebaseapp.com",projectId:"my-shop-ankit-wali",storageBucket:"my-shop-ankit-wali.firebasestorage.app",messagingSenderId:"145917914661",appId:"1:145917914661:web:8dfaae330f2db2abf1d9cc"});
@@ -61,10 +61,10 @@ const secs=x=>x.createdAt?.seconds||0;
 const S={user:null,me:null,products:[],cart:[],orders:[],all:[],page:'home',tab:'products',cat:'All',q:'',unsubs:[],adm:false};
 let mode='login';
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,2400)};
-const closeModal=()=>$('#modal')?.remove();
-const modal=h=>{closeModal();const d=document.createElement('div');d.id='modal';d.className='fixed inset-0 z-50 bg-black/50 flex items-end justify-center';
+const closeModal=()=>{const m=$('#modal');if(!m)return;if(history.state?.m)history.back();else m.remove()};
+const modal=h=>{const had=!!$('#modal');$('#modal')?.remove();const d=document.createElement('div');d.id='modal';d.className='fixed inset-0 z-50 bg-black/50 flex items-end justify-center';
 d.innerHTML=`<div class="bg-white w-full max-w-md rounded-t-3xl max-h-[92vh] overflow-y-auto p-5 relative"><button onclick="closeModal()" aria-label="Close" class="absolute right-4 top-2 text-3xl text-gray-400">×</button>${h}</div>`;
-d.onclick=e=>{if(e.target===d)closeModal()};document.body.appendChild(d)};
+d.onclick=e=>{if(e.target===d)closeModal()};document.body.appendChild(d);if(!had)history.pushState({p:S.page,m:1},'')};
 const sub=(q,fn)=>S.unsubs.push(onSnapshot(q,fn,e=>console.error(e.code)));
 const total=()=>S.cart.reduce((s,c)=>s+c.price*c.qty,0);
 const ADMINS=['bishnoimanu2010@gmail.com','mkstarbishnoi@gmail.com'];
@@ -76,7 +76,7 @@ function authPage(){
 $('#nav').classList.add('hidden');
 $('#app').innerHTML=`<div class="p-6 pt-20"><h1 class="text-4xl font-bold text-primary text-center">MyShop Pro</h1>
 <p class="text-center text-gray-500 mt-1 mb-8">${mode==='login'?'अपने खाते में लॉगिन करें':'नया खाता बनाएँ'}</p>
-<div class="space-y-3">${mode==='signup'?'<input id="n" placeholder="आपका नाम" class="inp">':''}
+<div class="space-y-3">${mode==='signup'?'<input id="n" placeholder="आपका नाम" class="inp"><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="मोबाइल नंबर (10 अंक)" class="inp">':''}
 <input id="e" type="email" placeholder="Email" class="inp"><input id="p" type="password" placeholder="Password (कम से कम 6 अक्षर)" class="inp">
 <button class="btn w-full" onclick="doAuth()">${mode==='login'?'Login':'Sign up'}</button>
 <button class="w-full text-primary font-medium py-2" onclick="setMode('${mode==='login'?'signup':'login'}')">${mode==='login'?'नया खाता बनाएँ':'पहले से खाता है? Login'}</button></div></div>`}
@@ -84,14 +84,24 @@ window.setMode=m=>{mode=m;authPage()};
 window.doAuth=async()=>{const e=$('#e').value.trim(),p=$('#p').value;
 if(!e||p.length<6)return toast('Email और 6+ अक्षर का password डालें');
 try{if(mode==='login')await signInWithEmailAndPassword(auth,e,p);
-else{const c=await createUserWithEmailAndPassword(auth,e,p);await setDoc(doc(db,'users',c.user.uid),{name:$('#n').value.trim()||'User',email:e,role:'user',addresses:[],createdAt:serverTimestamp()})}}
+else{const ph=$('#ph').value.trim();if(!/^[6-9]\d{9}$/.test(ph))return toast('सही 10 अंकों का मोबाइल नंबर डालें');
+const c=await createUserWithEmailAndPassword(auth,e,p);await setDoc(doc(db,'users',c.user.uid),{name:$('#n').value.trim()||'User',phone:ph,email:e,role:'user',addresses:[],createdAt:serverTimestamp()});
+sendEmailVerification(c.user).catch(()=>{})}}
 catch(x){toast((x.code||'error').replace('auth/','').replace(/-/g,' '))}};
 window.logout=()=>signOut(auth);
+function verifyPage(){$('#nav').classList.add('hidden');
+$('#app').innerHTML=`<div class="p-6 pt-20 text-center"><div class="text-5xl mb-3">📧</div><h1 class="text-2xl font-bold">ईमेल verify करें</h1>
+<p class="text-gray-600 mt-2 mb-6"><b>${esc(S.user.email)}</b> पर भेजे गए लिंक को दबाएँ, फिर नीचे का बटन दबाएँ। ईमेल न मिले तो स्पैम देखें या "लिंक भेजें" दबाएँ।</p>
+<div class="space-y-3"><button class="btn w-full" onclick="checkVerified()">मैंने verify कर लिया</button><button class="btn-o w-full" onclick="resendV()">लिंक भेजें / दोबारा भेजें</button><button class="w-full text-gray-500 py-2" onclick="logout()">Logout</button></div></div>`}
+window.resendV=async()=>{try{await sendEmailVerification(auth.currentUser);toast('लिंक भेज दिया')}catch(e){toast(e.code==='auth/too-many-requests'?'थोड़ी देर बाद फिर कोशिश करें':'Error: '+(e.code||''))}};
+window.checkVerified=async()=>{try{await auth.currentUser.reload();if(auth.currentUser.emailVerified){await auth.currentUser.getIdToken(true);location.reload()}else toast('अभी verify नहीं हुआ, ईमेल का लिंक दबाएँ')}catch(e){toast('Error: '+(e.code||''))}};
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 onAuthStateChanged(auth,u=>{
 S.unsubs.forEach(f=>f());S.unsubs=[];S.user=u;S.me=null;S.adm=false;S.mk=0;S.page='home';
 if(!u)return authPage();
+if(!u.emailVerified)return verifyPage();
+history.replaceState({p:'home'},'','#home');
 sub(doc(db,'users',u.uid),s=>{if(!s.exists()&&!S.mk){S.mk=1;setDoc(doc(db,'users',u.uid),{email:u.email||'',role:'user',addresses:[],createdAt:serverTimestamp()},{merge:true}).catch(()=>{})}
 S.me=s.exists()?s.data():{role:'user',addresses:[]};
 if(isAdmin()&&!S.adm){S.adm=true;sub(collection(db,'orders'),s=>{S.all=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>secs(b)-secs(a));render()})}render()});
@@ -101,13 +111,19 @@ sub(query(collection(db,'orders'),where('userId','==',u.uid)),s=>{S.orders=s.doc
 });
 
 // ---------- layout ----------
-window.nav=p=>{S.page=p;render();scrollTo(0,0)};
+S.sc={};
+window.nav=p=>{const inM=!!history.state?.m;$('#modal')?.remove();
+if(p===S.page&&!inM)return scrollTo(0,0);
+S.sc[S.page]=scrollY;
+if(inM)history.replaceState({p},'','#'+p);else history.pushState({p},'','#'+p);
+S.page=p;render();scrollTo(0,0)};
 function render(){
 if(!S.user||!S.me)return;
 if(S.page==='admin'&&!isAdmin())S.page='home';
 const items=[['home','🏠','Home'],['cart','🛒','Cart'],['orders','📦','Orders'],['account','👤','Account']];
 $('#nav').classList.remove('hidden');
 $('#nav').innerHTML=items.map(([k,i,l])=>`<button onclick="nav('${k}')" class="flex flex-col items-center text-xs px-3 ${S.page===k?'text-primary font-semibold':'text-gray-500'}"><span class="text-xl relative">${i}${k==='cart'&&S.cart.length?`<b class="absolute -top-1 -right-3 bg-primary text-white rounded-full text-[10px] px-1.5">${S.cart.reduce((s,c)=>s+c.qty,0)}</b>`:''}</span>${l}</button>`).join('');
+if(S.page==='home'&&document.activeElement?.id==='q'){renderGrid();return}
 $('#app').innerHTML=({home,cart,orders,account,admin})[S.page]();
 if(S.page==='home')renderGrid();
 }
@@ -117,14 +133,15 @@ const empty=(i,t)=>`<div class="text-center text-gray-400 py-20 px-6"><div class
 // ---------- home ----------
 const cats=()=>['All',...new Set(S.products.filter(p=>p.isActive!==false).map(p=>p.category).filter(Boolean))];
 function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded-b-3xl"><p class="text-sm opacity-90">नमस्ते ${esc(uname())}</p><h1 class="text-2xl font-bold mb-3">MyShop Pro</h1>
-<input value="${esc(S.q)}" oninput="setQ(this.value)" placeholder="प्रोडक्ट खोजें…" class="w-full p-3 rounded-xl text-ink focus:outline-none"></div>
-<div class="flex gap-2 overflow-x-auto px-4 py-3">${cats().map(c=>`<button onclick="setCat(this.dataset.c)" data-c="${esc(c)}" class="chip ${S.cat===c?'sel':''}">${esc(c)}</button>`).join('')}</div>
+<input id="q" type="search" enterkeyhint="search" autocomplete="off" value="${esc(S.q)}" oninput="setQ(this.value)" placeholder="प्रोडक्ट खोजें…" class="w-full p-3 rounded-xl text-ink focus:outline-none"></div>
+<div class="flex gap-2 overflow-x-auto px-4 py-3">${cats().map(c=>`<button type="button" data-c="${esc(c)}" class="chip ${S.cat===c?'sel':''}">${esc(c)}</button>`).join('')}</div>
 <div id="grid" class="grid grid-cols-2 gap-3 px-4"></div>`}
 function renderGrid(){const g=$('#grid');if(!g)return;
-const l=S.products.filter(p=>p.isActive!==false&&(S.cat==='All'||p.category===S.cat)&&(p.name||'').toLowerCase().includes(S.q.toLowerCase())).sort((a,b)=>secs(b)-secs(a));
-g.innerHTML=l.length?l.map(p=>`<button onclick="openProduct('${p.id}')" class="bg-white rounded-2xl overflow-hidden shadow-sm text-left active:scale-95 transition">
-<img src="${esc(im(p))}" alt="" loading="lazy" class="w-full h-36 object-cover bg-gray-100" onerror="this.style.visibility='hidden'">
-<div class="p-3"><p class="text-sm font-medium truncate">${esc(p.name)}</p><p class="font-bold text-primary">${fmt(price(p))} ${price(p)<p.price?`<s class="text-xs font-normal text-gray-400">${fmt(p.price)}</s>`:''}</p></div></button>`).join(''):`<div class="col-span-2">${empty('🛍️',S.products.length?'कोई प्रोडक्ट नहीं मिला':'अभी कोई प्रोडक्ट नहीं है')}</div>`}
+const q=S.q.trim().toLowerCase();
+const l=S.products.filter(p=>p.isActive!==false&&(S.cat==='All'||p.category===S.cat)&&String(p.name||'').toLowerCase().includes(q)).sort((a,b)=>secs(b)-secs(a));
+g.innerHTML=l.length?l.map(p=>`<div role="button" tabindex="0" data-id="${esc(p.id)}" class="bg-white rounded-2xl overflow-hidden shadow-sm text-left cursor-pointer active:scale-95 transition">
+<img src="${esc(im(p))}" alt="" loading="lazy" draggable="false" class="w-full h-36 object-cover bg-gray-100 pointer-events-none" onerror="this.style.visibility='hidden'">
+<div class="p-3"><p class="text-sm font-medium truncate">${esc(p.name)}</p><p class="font-bold text-primary">${fmt(price(p))} ${price(p)<p.price?`<s class="text-xs font-normal text-gray-400">${fmt(p.price)}</s>`:''}</p></div></div>`).join(''):`<div class="col-span-2">${empty('🛍️',S.products.length?'कोई प्रोडक्ट नहीं मिला':'अभी कोई प्रोडक्ट नहीं है')}</div>`}
 window.setQ=v=>{S.q=v;renderGrid()};
 window.setCat=c=>{S.cat=c;render()};
 
@@ -136,7 +153,7 @@ ${v.length?`<p class="font-medium mt-3">विकल्प चुनें</p><d
 window.addCart=async(id,go)=>{const p=S.products.find(x=>x.id===id),r=document.querySelector('input[name=var]:checked'),v=r?p.variants[+r.value]:null;
 const cid=id+'_'+(v?r.value:'x'),ex=S.cart.find(c=>c.id===cid),ref=doc(db,'users',S.user.uid,'cart',cid);
 try{ex?await updateDoc(ref,{qty:ex.qty+1}):await setDoc(ref,{productId:id,name:p.name,img:im(p),price:v?.price??price(p),qty:1,variantName:v?.name||'',addedAt:serverTimestamp()});
-closeModal();toast('Cart में जुड़ गया');if(go)nav('cart')}catch(e){toast('Error: '+e.code)}};
+if(go)nav('cart');else closeModal();toast('Cart में जुड़ गया')}catch(e){toast('Error: '+e.code)}};
 
 // ---------- cart & checkout ----------
 function cart(){if(!S.cart.length)return head('My Cart')+empty('🛒','आपका cart खाली है');
@@ -154,17 +171,17 @@ ${a.map((x,i)=>`<label class="flex gap-2 p-3 border rounded-xl mb-2"><input type
 <div class="flex justify-between font-bold text-lg my-4"><span>Total</span><span class="text-primary">${fmt(total())}</span></div>
 <button class="btn w-full" onclick="place()">Place order</button>`)};
 window.addrForm=back=>modal(`<h2 class="text-xl font-bold mb-3">नया पता</h2><div class="space-y-2">
-${[['an','पूरा नाम'],['ap','फ़ोन नंबर'],['al','मकान/फ़्लैट, इलाका'],['ac','शहर'],['as','राज्य'],['apin','पिनकोड']].map(([i,p])=>`<input id="${i}" placeholder="${p}" class="inp">`).join('')}
+${[['an','पूरा नाम'],['ap','फ़ोन नंबर'],['al','मकान/फ़्लैट, इलाका'],['ac','शहर'],['as','राज्य'],['apin','पिनकोड']].map(([i,p])=>`<input id="${i}" placeholder="${p}" ${i==='ap'?`value="${esc(S.me?.phone)}" inputmode="numeric" maxlength="10"`:''} class="inp">`).join('')}
 <button class="btn w-full" onclick="saveAddr(${back})">Save address</button></div>`);
 window.saveAddr=async back=>{const g=i=>$('#'+i).value.trim(),a={name:g('an'),phone:g('ap'),line:g('al'),city:g('ac'),state:g('as'),pin:g('apin')};
 if(Object.values(a).some(x=>!x))return toast('सभी जानकारी भरें');
-if(!/^\d{10}$/.test(a.phone))return toast('फ़ोन नंबर 10 अंकों का होना चाहिए');
+if(!/^[6-9]\d{9}$/.test(a.phone))return toast('फ़ोन नंबर 10 अंकों का होना चाहिए');
 try{await setDoc(doc(db,'users',S.user.uid),{addresses:arrayUnion(a)},{merge:true});toast('पता सेव हो गया');back?checkout():closeModal()}catch(e){toast('Error: '+e.code)}};
 window.place=async()=>{const r=document.querySelector('input[name=addr]:checked');if(!r)return toast('डिलीवरी का पता चुनें');if(!S.cart.length)return;
 const b=writeBatch(db),o=doc(collection(db,'orders'));
 b.set(o,{userId:S.user.uid,userName:uname(),userEmail:S.user.email||'',items:S.cart.map(c=>({productId:c.productId,name:c.name,img:c.img,price:c.price,qty:c.qty,variantName:c.variantName||''})),totalAmount:total(),shippingAddress:S.me.addresses[+r.value],paymentMethod:'cod',paymentStatus:'pending',orderStatus:'placed',createdAt:serverTimestamp()});
 S.cart.forEach(c=>b.delete(doc(db,'users',S.user.uid,'cart',c.id)));
-try{await b.commit();closeModal();toast('ऑर्डर हो गया ✅');nav('orders')}catch(e){toast('ऑर्डर नहीं हुआ: '+e.code)}};
+try{await b.commit();nav('orders');toast('ऑर्डर हो गया ✅')}catch(e){toast('ऑर्डर नहीं हुआ: '+e.code)}};
 
 // ---------- orders & account ----------
 const stat={placed:'bg-blue-100 text-blue-700',confirmed:'bg-indigo-100 text-indigo-700',shipped:'bg-amber-100 text-amber-700',delivered:'bg-green-100 text-green-700',cancelled:'bg-red-100 text-red-700'};
@@ -208,7 +225,20 @@ const d={name:g('pn'),price:+g('pp'),salePrice:+g('ps')||0,category:g('pc'),desc
 if(!d.name||!(d.price>0))throw new Error('नाम और कीमत ज़रूरी हैं');
 id?await updateDoc(doc(db,'products',id),d):await addDoc(collection(db,'products'),{...d,isActive:true,createdAt:serverTimestamp()});
 closeModal();toast('सेव हो गया')}catch(e){toast(e.message||e.code);b.disabled=false;b.textContent='Save product'}};
+
+// क्लिक: पेज reload/crash रोकने के लिए preventDefault; कार्ड और कैटेगरी एक ही जगह से संभलते हैं
+$('#app').addEventListener('click',e=>{
+const c=e.target.closest('[data-id]');if(c){e.preventDefault();e.stopPropagation();return openProduct(c.dataset.id)}
+const k=e.target.closest('[data-c]');if(k){e.preventDefault();S.cat=k.dataset.c;render()}});
+$('#app').addEventListener('keydown',e=>{
+if(e.key==='Enter'&&e.target.id==='q'){e.preventDefault();e.target.blur()}
+if(e.key==='Enter'&&e.target.dataset?.id){e.preventDefault();openProduct(e.target.dataset.id)}});
+// बैक बटन: ऐप बंद नहीं होगा, सिर्फ़ पिछले पेज या खुली विंडो पर जाएगा
+addEventListener('popstate',e=>{const st=e.state||{},p=st.p||'home';$('#modal')?.remove();
+if(st.m){history.replaceState({p},'','#'+p);return}
+if(!S.user||!S.me)return;
+const same=p===S.page;if(!same){S.sc[S.page]=scrollY;S.page=p}
+render();if(!same)scrollTo(0,S.sc[p]||0)});
 </script>
 </body>
 </html>
-
