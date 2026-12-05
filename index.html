@@ -22,7 +22,7 @@
 }
 </style>
 <!-- FIRESTORE RULES: साथ वाली firestore-rules.txt फ़ाइल में हैं। Firebase > Firestore > Rules में paste करके Publish करें। -->
-<style>html,body{overscroll-behavior-y:none}body:has(#modal),body:has(#viewer){overflow:hidden}#modal>div{overscroll-behavior:contain}</style>
+<style>html{overscroll-behavior-y:none}html[data-pg=home]:not(:has(#modal)):not(:has(#viewer)){overscroll-behavior-y:auto}body:has(#modal),body:has(#viewer){overflow:hidden}#modal>div{overscroll-behavior:contain}</style>
 </head>
 <body class="bg-gray-100 text-ink font-sans">
 <div id="app" class="max-w-md mx-auto min-h-screen bg-gray-50 pb-24"></div>
@@ -59,7 +59,7 @@ const isAdmin=()=>ADMINS.includes((S.user?.email||'').toLowerCase());
 const uname=()=>S.me?.name||(S.user?.email||'User').split('@')[0];
 
 // ---------- auth ----------
-function authPage(){
+function authPage(){document.documentElement.dataset.pg='auth';
 $('#nav').classList.add('hidden');
 $('#app').innerHTML=`<div class="p-6 pt-20"><h1 class="text-4xl font-bold text-primary text-center">MyShop Pro</h1>
 <p class="text-center text-gray-500 mt-1 mb-8">${mode==='login'?'अपने खाते में लॉगिन करें':'नया खाता बनाएँ'}</p>
@@ -76,7 +76,7 @@ const c=await createUserWithEmailAndPassword(auth,e,p);await setDoc(doc(db,'user
 sendEmailVerification(c.user).catch(()=>{})}}
 catch(x){toast((x.code||'error').replace('auth/','').replace(/-/g,' '))}};
 window.logout=()=>signOut(auth);
-function verifyPage(){$('#nav').classList.add('hidden');
+function verifyPage(){document.documentElement.dataset.pg='auth';$('#nav').classList.add('hidden');
 $('#app').innerHTML=`<div class="p-6 pt-20 text-center"><div class="text-5xl mb-3">📧</div><h1 class="text-2xl font-bold">ईमेल verify करें</h1>
 <p class="text-gray-600 mt-2 mb-6"><b>${esc(S.user.email)}</b> पर भेजे गए लिंक को दबाएँ, फिर नीचे का बटन दबाएँ। ईमेल न मिले तो स्पैम देखें या "लिंक भेजें" दबाएँ।</p>
 <div class="space-y-3"><button class="btn w-full" onclick="checkVerified()">मैंने verify कर लिया</button><button class="btn-o w-full" onclick="resendV()">लिंक भेजें / दोबारा भेजें</button><button class="w-full text-gray-500 py-2" onclick="logout()">Logout</button></div></div>`}
@@ -107,6 +107,7 @@ S.page=p;render();scrollTo(0,0)};
 function render(){
 if(!S.user||!S.me)return;
 if(S.page==='admin'&&!isAdmin())S.page='home';
+document.documentElement.dataset.pg=S.page;
 const cur=S.page==='product'?'home':S.page;const items=[['home','🏠','Home'],['cart','🛒','Cart'],['orders','📦','Orders'],['account','👤','Account']];
 $('#nav').classList.toggle('hidden',S.page==='product');
 $('#nav').innerHTML=items.map(([k,i,l])=>`<button onclick="nav('${k}')" class="flex flex-col items-center text-xs px-3 ${cur===k?'text-primary font-semibold':'text-gray-500'}"><span class="text-xl relative">${i}${k==='cart'&&S.cart.length?`<b class="absolute -top-1 -right-3 bg-primary text-white rounded-full text-[10px] px-1.5">${S.cart.reduce((s,c)=>s+c.qty,0)}</b>`:''}</span>${l}</button>`).join('');
