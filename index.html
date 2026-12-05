@@ -296,13 +296,6 @@ if(!S.user||!S.me)return;
 const same=p===S.page&&(!st.id||st.id===S.pid);if(!same){S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;S.page=p;if(st.id){S.pid=st.id;S.vi=0}}
 render();if(!same)$('#app').scrollTop=S.sc[sk(p,st.id)]||0});
 
-// खींचकर रिफ़्रेश: आइकन हर पेज पर आकर चला जाता है, पर पेज रीलोड सिर्फ़ Home पर
-(()=>{const a=$('#app');let y0=null,dy=0;const ind=document.createElement('div');
-ind.className='fixed top-0 inset-x-0 z-30 flex justify-center pointer-events-none';ind.style.transform='translateY(-70px)';
-ind.innerHTML='<div class="mt-2 bg-white shadow rounded-full w-10 h-10 flex items-center justify-center text-primary text-xl">↻</div>';document.body.appendChild(ind);
-a.addEventListener('touchstart',e=>{y0=!$('#modal')&&!$('#viewer')&&a.scrollTop<=0&&e.touches.length===1?e.touches[0].clientY:null;dy=0},{passive:true});
-a.addEventListener('touchmove',e=>{if(y0===null)return;dy=Math.max(0,e.touches[0].clientY-y0);ind.style.transition='none';ind.style.transform=`translateY(${Math.min(dy/2,70)-70}px)`},{passive:true});
-a.addEventListener('touchend',()=>{if(y0===null)return;ind.style.transition='transform .2s';ind.style.transform='translateY(-70px)';if(dy>140&&S.page==='home')location.reload();y0=null},{passive:true})})();
 </script>
 </body>
 </html>
