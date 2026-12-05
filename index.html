@@ -22,7 +22,7 @@
 }
 </style>
 <!-- FIRESTORE RULES: साथ वाली firestore-rules.txt फ़ाइल में हैं। Firebase > Firestore > Rules में paste करके Publish करें। -->
-<style>html{overscroll-behavior-y:none}html[data-pg=home]:not(:has(#modal)):not(:has(#viewer)){overscroll-behavior-y:auto}body:has(#modal),body:has(#viewer){overflow:hidden}#modal>div{overscroll-behavior:contain}</style>
+<style>html,body{height:100%;overflow:hidden;overscroll-behavior:none}#app{position:fixed;inset:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}body:has(#modal),body:has(#viewer){overflow:hidden}#modal>div{overscroll-behavior:contain}</style>
 </head>
 <body class="bg-gray-100 text-ink font-sans">
 <div id="app" class="max-w-md mx-auto min-h-screen bg-gray-50 pb-24"></div>
@@ -100,10 +100,10 @@ sub(query(collection(db,'orders'),where('userId','==',u.uid)),s=>{S.orders=s.doc
 // ---------- layout ----------
 S.sc={};S.vi=0;const sk=(p,id)=>p==='product'?p+id:p;
 window.nav=p=>{const inM=!!history.state?.m;$('#modal')?.remove();
-if(p===S.page&&!inM)return scrollTo(0,0);
-S.sc[sk(S.page,S.pid)]=scrollY;
+if(p===S.page&&!inM)return $('#app').scrollTop=0;
+S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;
 if(inM)history.replaceState({p},'','#'+p);else history.pushState({p},'','#'+p);
-S.page=p;render();scrollTo(0,0)};
+S.page=p;render();$('#app').scrollTop=0};
 function render(){
 if(!S.user||!S.me)return;
 if(S.page==='admin'&&!isAdmin())S.page='home';
@@ -133,7 +133,7 @@ g.innerHTML=l.length?l.map(p=>`<div role="button" tabindex="0" data-id="${esc(p.
 window.setQ=v=>{S.q=v;renderGrid()};
 window.setCat=c=>{S.cat=c;render()};
 
-window.openProduct=id=>{if(!S.products.find(x=>x.id===id))return;S.sc[sk(S.page,S.pid)]=scrollY;history.pushState({p:'product',id},'','#product');S.pid=id;S.vi=0;S.page='product';render();scrollTo(0,0)};
+window.openProduct=id=>{if(!S.products.find(x=>x.id===id))return;S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;history.pushState({p:'product',id},'','#product');S.pid=id;S.vi=0;S.page='product';render();$('#app').scrollTop=0};
 window.addCart=async(id,go)=>{const p=S.products.find(x=>x.id===id),vi=S.vi,v=p.variants?.[vi]||null;
 const cid=id+'_'+(v?vi:'x'),ex=S.cart.find(c=>c.id===cid),ref=doc(db,'users',S.user.uid,'cart',cid);
 try{ex?await updateDoc(ref,{qty:ex.qty+1}):await setDoc(ref,{productId:id,name:p.name,img:im(p),price:v?.price??price(p),qty:1,variantName:v?.name||'',addedAt:serverTimestamp()});
@@ -286,8 +286,16 @@ addEventListener('popstate',e=>{if($('#viewer')){$('#viewer').remove();return}
 const st=e.state||{},p=st.p||'home';$('#modal')?.remove();
 if(st.m){history.replaceState({p,id:st.id},'','#'+p);return}
 if(!S.user||!S.me)return;
-const same=p===S.page&&(!st.id||st.id===S.pid);if(!same){S.sc[sk(S.page,S.pid)]=scrollY;S.page=p;if(st.id){S.pid=st.id;S.vi=0}}
-render();if(!same)scrollTo(0,S.sc[sk(p,st.id)]||0)});
+const same=p===S.page&&(!st.id||st.id===S.pid);if(!same){S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;S.page=p;if(st.id){S.pid=st.id;S.vi=0}}
+render();if(!same)$('#app').scrollTop=S.sc[sk(p,st.id)]||0});
+
+// खींचकर रिफ़्रेश: सिर्फ़ Home पर (विंडो या फ़ोटो खुली न हो और सबसे ऊपर हों)
+(()=>{const a=$('#app');let y0=null,dy=0;const ind=document.createElement('div');
+ind.className='fixed top-0 inset-x-0 z-30 flex justify-center pointer-events-none';ind.style.transform='translateY(-70px)';
+ind.innerHTML='<div class="mt-2 bg-white shadow rounded-full w-10 h-10 flex items-center justify-center text-primary text-xl">↻</div>';document.body.appendChild(ind);
+a.addEventListener('touchstart',e=>{y0=S.page==='home'&&!$('#modal')&&!$('#viewer')&&a.scrollTop<=0&&e.touches.length===1?e.touches[0].clientY:null;dy=0},{passive:true});
+a.addEventListener('touchmove',e=>{if(y0===null)return;dy=Math.max(0,e.touches[0].clientY-y0);ind.style.transition='none';ind.style.transform=`translateY(${Math.min(dy/2,70)-70}px)`},{passive:true});
+a.addEventListener('touchend',()=>{if(y0===null)return;ind.style.transition='transform .2s';ind.style.transform='translateY(-70px)';if(dy>140)location.reload();y0=null},{passive:true})})();
 </script>
 </body>
 </html>
