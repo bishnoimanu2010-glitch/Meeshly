@@ -21,7 +21,6 @@
 .sel{@apply bg-primary text-white border-primary}
 }
 </style>
-<!-- FIRESTORE RULES: साथ वाली firestore-rules.txt फ़ाइल में हैं। Firebase > Firestore > Rules में paste करके Publish करें। -->
 <style>html,body{height:100%;overflow:hidden;overscroll-behavior:none}#app{position:fixed;inset:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}body:has(#modal),body:has(#viewer){overflow:hidden}#modal>div{overscroll-behavior:contain}</style>
 </head>
 <body class="bg-gray-100 text-ink font-sans">
@@ -38,7 +37,6 @@ const app=initializeApp({apiKey:"AIzaSyD88v0s_E8fm41so4nW5h-_L5GCfUOpeE0",authDo
 const CLOUDINARY={cloudName:"asr33kyg",uploadPreset:"ml_default"};
 const auth=getAuth(app),db=getFirestore(app);
 
-// ---------- helpers ----------
 const $=s=>document.querySelector(s);
 const fmt=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -58,7 +56,6 @@ const ADMINS=['bishnoimanu2010@gmail.com','mkstarbishnoi@gmail.com'];
 const isAdmin=()=>ADMINS.includes((S.user?.email||'').toLowerCase());
 const uname=()=>S.me?.name||(S.user?.email||'User').split('@')[0];
 
-// ---------- auth ----------
 function authPage(){document.documentElement.dataset.pg='auth';
 $('#nav').classList.add('hidden');
 $('#app').innerHTML=`<div class="p-6 pt-20"><h1 class="text-4xl font-bold text-primary text-center">MyShop Pro</h1>
@@ -97,8 +94,7 @@ sub(collection(db,'users',u.uid,'cart'),s=>{S.cart=s.docs.map(d=>({id:d.id,...d.
 sub(query(collection(db,'orders'),where('userId','==',u.uid)),s=>{S.orders=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>secs(b)-secs(a));render()});
 });
 
-// ---------- layout ----------
-S.sc={};S.vi=0;const sk=(p,id)=>p==='product'?p+id:p;
+S.sc={};S.vi=-1;const sk=(p,id)=>p==='product'?p+id:p;
 window.nav=p=>{const inM=!!history.state?.m;$('#modal')?.remove();
 if(p===S.page&&!inM)return $('#app').scrollTop=0;
 S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;
@@ -118,7 +114,6 @@ if(S.page==='home')renderGrid();
 const head=t=>`<h1 class="text-xl font-bold px-4 pt-5 pb-3">${t}</h1>`;
 const empty=(i,t)=>`<div class="text-center text-gray-400 py-20 px-6"><div class="text-5xl mb-2">${i}</div>${t}</div>`;
 
-// ---------- home ----------
 const cats=()=>['All',...new Set(S.products.filter(p=>p.isActive!==false).map(p=>p.category).filter(Boolean))];
 function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded-b-3xl"><p class="text-sm opacity-90">नमस्ते ${esc(uname())}</p><h1 class="text-2xl font-bold mb-3">MyShop Pro</h1>
 <input id="q" type="search" enterkeyhint="search" autocomplete="off" value="${esc(S.q)}" oninput="setQ(this.value)" placeholder="प्रोडक्ट खोजें…" class="w-full p-3 rounded-xl text-ink focus:outline-none"></div>
@@ -133,13 +128,13 @@ g.innerHTML=l.length?l.map(p=>`<div role="button" tabindex="0" data-id="${esc(p.
 window.setQ=v=>{S.q=v;renderGrid()};
 window.setCat=c=>{S.cat=c;render()};
 
-window.openProduct=id=>{if(!S.products.find(x=>x.id===id))return;S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;history.pushState({p:'product',id},'','#product');S.pid=id;S.vi=0;S.page='product';render();$('#app').scrollTop=0};
+window.openProduct=id=>{if(!S.products.find(x=>x.id===id))return;S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;history.pushState({p:'product',id},'','#product');S.pid=id;S.vi=-1;S.page='product';render();$('#app').scrollTop=0};
 window.addCart=async(id,go)=>{const p=S.products.find(x=>x.id===id),vi=S.vi,v=p.variants?.[vi]||null;
+if(p.variants?.length&&!v){$('#opts')?.scrollIntoView({behavior:'smooth',block:'center'});return toast('पहले साइज़ चुनें')}
 const cid=id+'_'+(v?vi:'x'),ex=S.cart.find(c=>c.id===cid),ref=doc(db,'users',S.user.uid,'cart',cid);
 try{ex?await updateDoc(ref,{qty:ex.qty+1}):await setDoc(ref,{productId:id,name:p.name,img:im(p),price:v?.price??price(p),qty:1,variantName:v?.name||'',addedAt:serverTimestamp()});
 if(go)nav('cart');else closeModal();toast('Cart में जुड़ गया')}catch(e){toast('Error: '+e.code)}};
 
-// ---------- प्रोडक्ट का पूरा पेज ----------
 const card=p=>`<div role="button" tabindex="0" data-id="${esc(p.id)}" class="bg-white rounded-2xl overflow-hidden shadow-sm cursor-pointer active:scale-95 transition"><img src="${esc(im(p))}" alt="" loading="lazy" class="w-full h-36 object-cover bg-gray-100 pointer-events-none" onerror="this.style.visibility='hidden'"><div class="p-3"><p class="text-sm font-medium truncate">${esc(p.name)}</p><p class="font-bold text-primary">${fmt(price(p))}</p></div></div>`;
 window.pgScroll=el=>{const c=$('#pgc');if(c)c.textContent=(Math.round(el.scrollLeft/el.clientWidth)+1)+' / '+el.children.length};
 function product(){const p=S.products.find(x=>x.id===S.pid);
@@ -152,12 +147,11 @@ ${g.length>1?`<span id="pgc" class="absolute bottom-3 right-3 bg-black/60 text-w
 <div class="bg-white p-4"><h1 class="text-lg font-semibold">${esc(p.name)}</h1>
 <p class="mt-1"><b class="text-2xl text-primary">${fmt(pr)}</b>${pr<mrp?` <s class="text-gray-400 ml-1">${fmt(mrp)}</s> <span class="text-green-600 text-sm font-medium">${Math.round((1-pr/mrp)*100)}% off</span>`:''}</p>
 <p class="text-xs text-gray-500 mt-1">💵 Cash on Delivery उपलब्ध</p></div>
-${v.length?`<div class="bg-white p-4 mt-2"><p class="font-medium mb-2">विकल्प चुनें</p><div class="flex flex-wrap gap-2">${v.map((x,i)=>`<button type="button" onclick="S.vi=${i};render()" class="chip ${i===S.vi?'sel':''}">${esc(x.name)} · ${fmt(x.price)}</button>`).join('')}</div></div>`:''}
+${v.length?`<div class="bg-white p-4 mt-2"><p class="font-medium mb-2">साइज़ / विकल्प चुनें</p><div id="opts" class="flex flex-wrap gap-2">${v.map((x,i)=>`<button type="button" onclick="S.vi=${i};render()" class="chip ${i===S.vi?'sel':''}">${esc(x.name)} · ${fmt(x.price)}</button>`).join('')}</div></div>`:''}
 <div class="bg-white p-4 mt-2"><p class="font-medium mb-1">प्रोडक्ट की जानकारी</p><p class="text-sm text-gray-600 whitespace-pre-line">${esc(p.description)||'विवरण उपलब्ध नहीं है'}</p></div>
 ${more.length?`<p class="font-semibold px-4 pt-4 pb-2">और प्रोडक्ट देखें</p><div class="grid grid-cols-2 gap-3 px-4 pb-28">${more.map(card).join('')}</div>`:'<div class="pb-28"></div>'}
 <div class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-white border-t p-3 flex gap-2 z-40"><button class="btn-o flex-1" onclick="addCart('${p.id}')">Add to cart</button><button class="btn flex-1" onclick="addCart('${p.id}',1)">Buy now</button></div>`}
 
-// ---------- cart & checkout ----------
 function cart(){if(!S.cart.length)return head('My Cart')+empty('🛒','आपका cart खाली है');
 return head('My Cart')+`<div class="px-4 space-y-3">${S.cart.map(c=>`<div class="bg-white rounded-2xl p-3 flex gap-3"><img src="${esc(c.img)}" alt="" class="w-20 h-20 rounded-xl object-cover bg-gray-100" onerror="this.style.visibility='hidden'">
 <div class="flex-1 min-w-0"><p class="font-medium truncate">${esc(c.name)}</p>${c.variantName?`<p class="text-xs text-gray-500">${esc(c.variantName)}</p>`:''}<p class="text-primary font-bold">${fmt(c.price)}</p>
@@ -185,7 +179,6 @@ b.set(o,{userId:S.user.uid,userName:uname(),userEmail:S.user.email||'',items:S.c
 S.cart.forEach(c=>b.delete(doc(db,'users',S.user.uid,'cart',c.id)));
 try{await b.commit();nav('orders');toast('ऑर्डर हो गया ✅')}catch(e){toast('ऑर्डर नहीं हुआ: '+e.code)}};
 
-// ---------- orders & account ----------
 const stat={placed:'bg-blue-100 text-blue-700',confirmed:'bg-indigo-100 text-indigo-700',shipped:'bg-amber-100 text-amber-700',delivered:'bg-green-100 text-green-700',cancelled:'bg-red-100 text-red-700'};
 const when=o=>o.createdAt?new Date(o.createdAt.seconds*1000).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'अभी';
 const items=o=>o.items.map(i=>`${esc(i.name)}${i.variantName?' ('+esc(i.variantName)+')':''} × ${i.qty}`).join('<br>');
@@ -198,7 +191,6 @@ return head('My Account')+`<div class="px-4 space-y-3"><div class="bg-white roun
 ${isAdmin()?'<button class="btn w-full" onclick="nav(\'admin\')">Admin panel खोलें</button>':''}
 <button class="btn-o w-full" onclick="logout()">Logout</button></div>`}
 
-// ---------- admin ----------
 function admin(){const tab=k=>`<button onclick="S.tab='${k}';render()" class="chip ${S.tab===k?'sel':''}">${k==='products'?'Products':'Orders ('+S.all.length+')'}</button>`;
 return head('Admin panel')+`<div class="flex gap-2 px-4 mb-3">${tab('products')}${tab('orders')}</div>`+(S.tab==='products'?`<div class="px-4 space-y-2"><button class="btn w-full" onclick="productForm()">+ नया प्रोडक्ट</button>
 ${S.products.map(p=>`<div class="bg-white rounded-2xl p-3 flex gap-3 items-center ${p.isActive===false?'opacity-50':''}"><img src="${esc(im(p))}" alt="" class="w-14 h-14 rounded-xl object-cover bg-gray-100" onerror="this.style.visibility='hidden'">
@@ -209,7 +201,6 @@ ${S.products.map(p=>`<div class="bg-white rounded-2xl p-3 flex gap-3 items-cente
 <p class="my-2">${items(o)}</p>${adminCancel(o)}<div class="flex justify-between items-center"><b class="text-primary">${fmt(o.totalAmount)}</b>
 <select onchange="setStatus('${o.id}',this.value)" class="border rounded-lg p-1.5">${Object.keys(stat).map(s=>`<option ${o.orderStatus===s?'selected':''}>${s}</option>`).join('')}</select></div></div>`).join('')||empty('📭','अभी कोई ऑर्डर नहीं आया')}</div>`)}
 window.S=S;window.render=render;window.closeModal=closeModal;
-// ---------- कैंसल ----------
 const cancelUI=o=>{const r=o.cancelRequest,t=o.orderStatus;
 if(t==='placed')return `<button class="btn-o w-full mt-3" onclick="cancelOrder('${o.id}')">ऑर्डर कैंसल करें</button>`;
 if(t==='confirmed'){if(!r)return `<button class="btn-o w-full mt-3" onclick="cancelForm('${o.id}')">➤ कैंसल की रिक्वेस्ट भेजें</button>`;
@@ -236,6 +227,28 @@ const shrink=f=>new Promise(r=>{const i=new Image(),u=URL.createObjectURL(f);i.o
 const upload=async f=>{const fd=new FormData();fd.append('file',await shrink(f));fd.append('upload_preset',CLOUDINARY.uploadPreset);
 const j=await(await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY.cloudName}/image/upload`,{method:'POST',body:fd})).json();
 if(!j.secure_url)throw new Error(j.error?.message||'फ़ोटो अपलोड नहीं हुई');return j.secure_url};
+const KIDS=['0-1 Month','1-3 Months','3-6 Months','6-12 Months','1-2 Years','2-3 Years','3-4 Years','4-5 Years','5-6 Years','6-7 Years','7-8 Years','8-9 Years','9-10 Years','10-11 Years','11-12 Years','12-13 Years'],ADULT=['XS','S','M','L','XL','XXL','Free Size'],SIZES=[...KIDS,...ADULT];
+let SZ={};
+
+// ===== EXCEL WALA SIZE SYSTEM - SIRF YE HISSA NAYA HAI =====
+const sizes=()=>{
+  const b=$('#szbox'); if(!b) return;
+  let rows="";
+  SIZES.forEach(n=>{
+    let v=SZ[n];
+    let on= v ? true : false;
+    let pr = (typeof v==='object' ? v.price : v) || "";
+    let st = (typeof v==='object' ? v.stock : "") || "";
+    rows+=`<tr class="border-b"><td class="p-2 font-medium">${n}</td><td class="p-2 text-center"><input type="checkbox" ${on?'checked':''} onchange="togSizeExcel('${n}',this.checked)" class="w-5 h-5"></td><td class="p-2"><input inputmode="numeric" value="${pr}" oninput="setSzPriceExcel('${n}','price',this.value)" placeholder="₹" class="inp !p-2" ${!on?'disabled':''}></td><td class="p-2"><input inputmode="numeric" value="${st}" oninput="setSzPriceExcel('${n}','stock',this.value)" placeholder="Qty" class="inp !p-2" ${!on?'disabled':''}></td></tr>`;
+  });
+  b.innerHTML=`<div class="border rounded-xl overflow-hidden"><div class="flex gap-2 p-2 bg-gray-50"><button type="button" onclick="allSizeExcel(1)" class="chip !py-1">Sab Tick</button><button type="button" onclick="allSizeExcel(0)" class="chip !py-1">Sab Hatao</button><button type="button" onclick="copyPriceExcel()" class="chip !py-1">Ek Price Sab Me</button></div><table class="w-full text-sm"><thead><tr class="bg-gray-100 text-left"><th class="p-2">Size</th><th class="p-2 text-center">Hai?</th><th class="p-2">Price ₹</th><th class="p-2">Stock</th></tr></thead><tbody>${rows}</tbody></table><p class="text-xs text-gray-500 p-2">Excel jaisa - Tick lagao, Price likho, Stock likho. Khali Price hoga to Product ki main Price lagegi.</p></div>`;
+};
+window.togSizeExcel=(n,on)=>{ if(on){ if(!SZ[n]||typeof SZ[n]!=='object') SZ[n]={price:'',stock:''}; } else delete SZ[n]; sizes(); };
+window.setSzPriceExcel=(n,f,val)=>{ if(!SZ[n]) SZ[n]={price:'',stock:''}; if(typeof SZ[n]!=='object') SZ[n]={price:SZ[n],stock:''}; SZ[n][f]=val; };
+window.allSizeExcel=(on)=>{ if(on){ SIZES.forEach(n=>{ if(!SZ[n]) SZ[n]={price:'',stock:''}; }); } else SZ={}; sizes(); };
+window.copyPriceExcel=()=>{ let base=document.getElementById('pp')?.value||""; if(!base) return alert("Pehle upar Product ki Price likho"); Object.keys(SZ).forEach(n=>{ SZ[n].price=base; }); sizes(); };
+window.togSize=()=>{}; window.setSzPrice=()=>{};
+
 let PN=[];
 const thumb=(u,fn,i)=>`<div class="relative"><img src="${esc(u)}" alt="" class="w-16 h-16 rounded-lg object-cover"><button type="button" onclick="${fn}(${i})" aria-label="हटाएँ" class="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-5 h-5 text-xs leading-none">×</button></div>`;
 const thumbs=()=>{const t=$('#pth');if(t)t.innerHTML=PF.map((u,i)=>thumb(u,'rmImg',i)).join('')+PN.map((n,i)=>thumb(n.pv,'rmNew',i)).join('')+`<p class="w-full text-xs text-gray-500">${PF.length+PN.length} / 10 फ़ोटो</p>`};
@@ -266,34 +279,32 @@ m.onpointerup=m.onpointercancel=e=>{if(!P.delete(e.pointerId)||P.size)return;
 if(V.s<1.05){V.s=1;V.x=V.y=0;vt()}const dx=e.clientX-sx;
 if(!mv&&V.s===1&&Math.abs(dx)>60)vgo(dx<0?1:-1);
 else if(!mv&&Math.abs(dx)<10){const t=Date.now();if(t-lt<300){V.s=V.s>1?1:2.5;V.x=V.y=0;vt()}lt=t}}};
-window.productForm=id=>{const p=S.products.find(x=>x.id===id)||{};PF=gal(p);PN=[];const f=[['pn','नाम',p.name],['pp','कीमत (₹)',p.price],['ps','सेल कीमत (ज़रूरी नहीं)',p.salePrice||''],['pc','कैटेगरी',p.category],['pv','विकल्प, जैसे: Small:199, Large:299',(p.variants||[]).map(v=>v.name+':'+v.price).join(', ')]];
+window.productForm=id=>{const p=S.products.find(x=>x.id===id)||{};PF=gal(p);PN=[];SZ={};(p.variants||[]).filter(v=>SIZES.includes(v.name)).forEach(v=>SZ[v.name]={price:v.price,stock:v.stock||''});const f=[['pn','नाम',p.name],['pp','कीमत (₹)',p.price],['ps','सेल कीमत (ज़रूरी नहीं)',p.salePrice||''],['pc','कैटेगरी',p.category],['pv','दूसरे विकल्प (ज़रूरी नहीं), जैसे: Red:199, Blue:299',(p.variants||[]).filter(v=>!SIZES.includes(v.name)).map(v=>v.name+':'+v.price).join(', ')]];
 modal(`<h2 class="text-xl font-bold mb-3">${id?'प्रोडक्ट बदलें':'नया प्रोडक्ट'}</h2><div class="space-y-2">${f.map(([i,l,v])=>`<input id="${i}" placeholder="${l}" value="${esc(v)}" class="inp" ${i==='pp'||i==='ps'?'inputmode="numeric"':''}>`).join('')}
-<textarea id="pd" placeholder="विवरण" class="inp" rows="3">${esc(p.description)}</textarea><div id="pth" class="flex flex-wrap gap-2"></div>
+<div id="szbox"></div><textarea id="pd" placeholder="विवरण" class="inp" rows="3">${esc(p.description)}</textarea><div id="pth" class="flex flex-wrap gap-2"></div>
 <button type="button" class="btn-o w-full" onclick="pickPics()">➕ फ़ोटो जोड़ें (एक बार में एक या कई)</button><input id="pf" type="file" accept="image/*" multiple class="hidden" onchange="addPics(this)">
-<button id="sv" class="btn w-full" onclick="saveP('${id||''}')">Save product</button></div>`);thumbs()};
+<button id="sv" class="btn w-full" onclick="saveP('${id||''}')">Save product</button></div>`);thumbs();sizes()};
 window.saveP=async id=>{const g=i=>$('#'+i).value.trim(),b=$('#sv');b.disabled=true;b.textContent='Saving…';
 try{if(PF.length+PN.length>10)throw new Error('ज़्यादा से ज़्यादा 10 फ़ोटो');
 const up=[];for(let i=0;i<PN.length;i++){b.textContent=`फ़ोटो चढ़ रही है ${i+1}/${PN.length}…`;try{up.push(await upload(PN[i].f))}catch(e){throw new Error(`फ़ोटो ${i+1} नहीं चढ़ी: `+e.message)}}
 const imgs=[...PF,...up],img=imgs[0]||'';
-const variants=g('pv').split(',').map(x=>x.split(':')).filter(x=>x[0].trim()&&+x[1]).map(x=>({name:x[0].trim(),price:+x[1]}));
+const base=+g('ps')||+g('pp'),variants=[...SIZES.filter(n=>n in SZ).map(n=>{let v=SZ[n];let pr=(typeof v==='object'?+v.price:+v)||base;let st=(typeof v==='object'?+v.stock:0)||0;return {name:n,price:pr,stock:st}}),...g('pv').split(',').map(x=>x.split(':')).filter(x=>x[0].trim()&&+x[1]).map(x=>({name:x[0].trim(),price:+x[1]}))];
 const d={name:g('pn'),price:+g('pp'),salePrice:+g('ps')||0,category:g('pc'),description:g('pd'),img,imgs,variants};
 if(!d.name||!(d.price>0))throw new Error('नाम और कीमत ज़रूरी हैं');
 id?await updateDoc(doc(db,'products',id),d):await addDoc(collection(db,'products'),{...d,isActive:true,createdAt:serverTimestamp()});
 closeModal();toast('सेव हो गया')}catch(e){toast(e.message||e.code);b.disabled=false;b.textContent='Save product'}};
 
-// क्लिक: पेज reload/crash रोकने के लिए preventDefault; कार्ड और कैटेगरी एक ही जगह से संभलते हैं
 $('#app').addEventListener('click',e=>{
 const c=e.target.closest('[data-id]');if(c){e.preventDefault();e.stopPropagation();return openProduct(c.dataset.id)}
 const k=e.target.closest('[data-c]');if(k){e.preventDefault();S.cat=k.dataset.c;render()}});
 $('#app').addEventListener('keydown',e=>{
 if(e.key==='Enter'&&e.target.id==='q'){e.preventDefault();e.target.blur()}
 if(e.key==='Enter'&&e.target.dataset?.id){e.preventDefault();openProduct(e.target.dataset.id)}});
-// बैक बटन: ऐप बंद नहीं होगा, सिर्फ़ पिछले पेज या खुली विंडो पर जाएगा
 addEventListener('popstate',e=>{if($('#viewer')){$('#viewer').remove();return}
 const st=e.state||{},p=st.p||'home';$('#modal')?.remove();
 if(st.m){history.replaceState({p,id:st.id},'','#'+p);return}
 if(!S.user||!S.me)return;
-const same=p===S.page&&(!st.id||st.id===S.pid);if(!same){S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;S.page=p;if(st.id){S.pid=st.id;S.vi=0}}
+const same=p===S.page&&(!st.id||st.id===S.pid);if(!same){S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;S.page=p;if(st.id){S.pid=st.id;S.vi=-1}}
 render();if(!same)$('#app').scrollTop=S.sc[sk(p,st.id)]||0});
 
 </script>
