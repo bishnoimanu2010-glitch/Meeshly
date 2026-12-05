@@ -236,8 +236,14 @@ const shrink=f=>new Promise(r=>{const i=new Image(),u=URL.createObjectURL(f);i.o
 const upload=async f=>{const fd=new FormData();fd.append('file',await shrink(f));fd.append('upload_preset',CLOUDINARY.uploadPreset);
 const j=await(await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY.cloudName}/image/upload`,{method:'POST',body:fd})).json();
 if(!j.secure_url)throw new Error(j.error?.message||'फ़ोटो अपलोड नहीं हुई');return j.secure_url};
-const thumbs=()=>{const t=$('#pth');if(t)t.innerHTML=PF.map((u,i)=>`<div class="relative"><img src="${esc(u)}" alt="" class="w-16 h-16 rounded-lg object-cover"><button type="button" onclick="rmImg(${i})" aria-label="हटाएँ" class="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-5 h-5 text-xs leading-none">×</button></div>`).join('')};
+let PN=[];
+const thumb=(u,fn,i)=>`<div class="relative"><img src="${esc(u)}" alt="" class="w-16 h-16 rounded-lg object-cover"><button type="button" onclick="${fn}(${i})" aria-label="हटाएँ" class="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-5 h-5 text-xs leading-none">×</button></div>`;
+const thumbs=()=>{const t=$('#pth');if(t)t.innerHTML=PF.map((u,i)=>thumb(u,'rmImg',i)).join('')+PN.map((n,i)=>thumb(n.pv,'rmNew',i)).join('')+`<p class="w-full text-xs text-gray-500">${PF.length+PN.length} / 10 फ़ोटो</p>`};
 window.rmImg=i=>{PF.splice(i,1);thumbs()};
+window.rmNew=i=>{URL.revokeObjectURL(PN[i].pv);PN.splice(i,1);thumbs()};
+window.pickPics=()=>$('#pf').click();
+window.addPics=el=>{const room=Math.max(10-PF.length-PN.length,0),fs=[...el.files];
+fs.slice(0,room).forEach(f=>PN.push({f,pv:URL.createObjectURL(f)}));if(fs.length>room)toast('ज़्यादा से ज़्यादा 10 फ़ोटो');el.value='';thumbs()};
 const gallery=p=>{const g=gal(p);if(!g.length)return '<div class="w-full h-56 rounded-2xl mb-3 bg-gray-100"></div>';
 return `<img id="mainimg" src="${esc(g[0])}" data-i="0" alt="" onclick="openViewer('${p.id}',+this.dataset.i)" class="w-full h-56 object-cover rounded-2xl bg-gray-100 cursor-zoom-in">${g.length>1?`<div class="flex gap-2 overflow-x-auto py-2 mb-1">${g.map((u,i)=>`<img src="${esc(u)}" alt="" onclick="pick(this,${i})" class="w-14 h-14 rounded-lg object-cover shrink-0 border-2 ${i?'border-transparent':'border-primary'}">`).join('')}</div>`:'<div class="mb-3"></div>'}`};
 window.pick=(el,i)=>{const m=$('#mainimg');m.src=el.src;m.dataset.i=i;[...el.parentElement.children].forEach(c=>{c.classList.toggle('border-primary',c===el);c.classList.toggle('border-transparent',c!==el)})};
@@ -260,14 +266,15 @@ m.onpointerup=m.onpointercancel=e=>{if(!P.delete(e.pointerId)||P.size)return;
 if(V.s<1.05){V.s=1;V.x=V.y=0;vt()}const dx=e.clientX-sx;
 if(!mv&&V.s===1&&Math.abs(dx)>60)vgo(dx<0?1:-1);
 else if(!mv&&Math.abs(dx)<10){const t=Date.now();if(t-lt<300){V.s=V.s>1?1:2.5;V.x=V.y=0;vt()}lt=t}}};
-window.productForm=id=>{const p=S.products.find(x=>x.id===id)||{};PF=gal(p);const f=[['pn','नाम',p.name],['pp','कीमत (₹)',p.price],['ps','सेल कीमत (ज़रूरी नहीं)',p.salePrice||''],['pc','कैटेगरी',p.category],['pv','विकल्प, जैसे: Small:199, Large:299',(p.variants||[]).map(v=>v.name+':'+v.price).join(', ')]];
+window.productForm=id=>{const p=S.products.find(x=>x.id===id)||{};PF=gal(p);PN=[];const f=[['pn','नाम',p.name],['pp','कीमत (₹)',p.price],['ps','सेल कीमत (ज़रूरी नहीं)',p.salePrice||''],['pc','कैटेगरी',p.category],['pv','विकल्प, जैसे: Small:199, Large:299',(p.variants||[]).map(v=>v.name+':'+v.price).join(', ')]];
 modal(`<h2 class="text-xl font-bold mb-3">${id?'प्रोडक्ट बदलें':'नया प्रोडक्ट'}</h2><div class="space-y-2">${f.map(([i,l,v])=>`<input id="${i}" placeholder="${l}" value="${esc(v)}" class="inp" ${i==='pp'||i==='ps'?'inputmode="numeric"':''}>`).join('')}
 <textarea id="pd" placeholder="विवरण" class="inp" rows="3">${esc(p.description)}</textarea><div id="pth" class="flex flex-wrap gap-2"></div>
-<label class="block text-sm text-gray-500">फ़ोटो (10 तक, एक साथ कई चुनें)<input id="pf" type="file" accept="image/*" multiple class="block mt-1"></label>
+<button type="button" class="btn-o w-full" onclick="pickPics()">➕ फ़ोटो जोड़ें (एक बार में एक या कई)</button><input id="pf" type="file" accept="image/*" multiple class="hidden" onchange="addPics(this)">
 <button id="sv" class="btn w-full" onclick="saveP('${id||''}')">Save product</button></div>`);thumbs()};
 window.saveP=async id=>{const g=i=>$('#'+i).value.trim(),b=$('#sv');b.disabled=true;b.textContent='Saving…';
-try{const files=[...$('#pf').files];if(PF.length+files.length>10)throw new Error('ज़्यादा से ज़्यादा 10 फ़ोटो');
-if(files.length)b.textContent='फ़ोटो चढ़ रही हैं…';const imgs=[...PF,...await Promise.all(files.map(upload))],img=imgs[0]||'';
+try{if(PF.length+PN.length>10)throw new Error('ज़्यादा से ज़्यादा 10 फ़ोटो');
+const up=[];for(let i=0;i<PN.length;i++){b.textContent=`फ़ोटो चढ़ रही है ${i+1}/${PN.length}…`;try{up.push(await upload(PN[i].f))}catch(e){throw new Error(`फ़ोटो ${i+1} नहीं चढ़ी: `+e.message)}}
+const imgs=[...PF,...up],img=imgs[0]||'';
 const variants=g('pv').split(',').map(x=>x.split(':')).filter(x=>x[0].trim()&&+x[1]).map(x=>({name:x[0].trim(),price:+x[1]}));
 const d={name:g('pn'),price:+g('pp'),salePrice:+g('ps')||0,category:g('pc'),description:g('pd'),img,imgs,variants};
 if(!d.name||!(d.price>0))throw new Error('नाम और कीमत ज़रूरी हैं');
@@ -289,13 +296,13 @@ if(!S.user||!S.me)return;
 const same=p===S.page&&(!st.id||st.id===S.pid);if(!same){S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;S.page=p;if(st.id){S.pid=st.id;S.vi=0}}
 render();if(!same)$('#app').scrollTop=S.sc[sk(p,st.id)]||0});
 
-// खींचकर रिफ़्रेश: सिर्फ़ Home पर (विंडो या फ़ोटो खुली न हो और सबसे ऊपर हों)
+// खींचकर रिफ़्रेश: आइकन हर पेज पर आकर चला जाता है, पर पेज रीलोड सिर्फ़ Home पर
 (()=>{const a=$('#app');let y0=null,dy=0;const ind=document.createElement('div');
 ind.className='fixed top-0 inset-x-0 z-30 flex justify-center pointer-events-none';ind.style.transform='translateY(-70px)';
 ind.innerHTML='<div class="mt-2 bg-white shadow rounded-full w-10 h-10 flex items-center justify-center text-primary text-xl">↻</div>';document.body.appendChild(ind);
-a.addEventListener('touchstart',e=>{y0=S.page==='home'&&!$('#modal')&&!$('#viewer')&&a.scrollTop<=0&&e.touches.length===1?e.touches[0].clientY:null;dy=0},{passive:true});
+a.addEventListener('touchstart',e=>{y0=!$('#modal')&&!$('#viewer')&&a.scrollTop<=0&&e.touches.length===1?e.touches[0].clientY:null;dy=0},{passive:true});
 a.addEventListener('touchmove',e=>{if(y0===null)return;dy=Math.max(0,e.touches[0].clientY-y0);ind.style.transition='none';ind.style.transform=`translateY(${Math.min(dy/2,70)-70}px)`},{passive:true});
-a.addEventListener('touchend',()=>{if(y0===null)return;ind.style.transition='transform .2s';ind.style.transform='translateY(-70px)';if(dy>140)location.reload();y0=null},{passive:true})})();
+a.addEventListener('touchend',()=>{if(y0===null)return;ind.style.transition='transform .2s';ind.style.transform='translateY(-70px)';if(dy>140&&S.page==='home')location.reload();y0=null},{passive:true})})();
 </script>
 </body>
 </html>
