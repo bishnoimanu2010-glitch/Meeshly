@@ -21,21 +21,7 @@
 .sel{@apply bg-primary text-white border-primary}
 }
 </style>
-<!--
-FIRESTORE RULES (Firebase console > Firestore > Rules mein paste karein):
-rules_version='2'; service cloud.firestore { match /databases/{db}/documents {
-  function admin(){ return request.auth!=null && request.auth.token.email_verified==true && request.auth.token.email in ['bishnoimanu2010@gmail.com','mkstarbishnoi@gmail.com']; }
-  match /products/{id}   { allow read: if true; allow write: if request.auth!=null && admin(); }
-  match /users/{u}       { allow read: if request.auth.uid==u || admin();
-                           allow create: if request.auth.uid==u && request.resource.data.role=='user';
-                           allow update: if request.auth.uid==u && request.resource.data.role==resource.data.role; }
-  match /users/{u}/cart/{c} { allow read, write: if request.auth.uid==u; }
-  match /orders/{o}      { allow create: if request.auth.uid==request.resource.data.userId && request.auth.token.email_verified==true;
-                           allow read: if request.auth.uid==resource.data.userId || admin();
-                           allow update: if admin(); }
-}}
-Admin sirf upar likhe do Email hain (ADMINS list + rules). Dono pehle Sign up karein.
--->
+<!-- FIRESTORE RULES: साथ वाली firestore-rules.txt फ़ाइल में हैं। Firebase > Firestore > Rules में paste करके Publish करें। -->
 </head>
 <body class="bg-gray-100 text-ink font-sans">
 <div id="app" class="max-w-md mx-auto min-h-screen bg-gray-50 pb-24"></div>
@@ -189,7 +175,7 @@ const when=o=>o.createdAt?new Date(o.createdAt.seconds*1000).toLocaleDateString(
 const items=o=>o.items.map(i=>`${esc(i.name)}${i.variantName?' ('+esc(i.variantName)+')':''} × ${i.qty}`).join('<br>');
 function orders(){if(!S.orders.length)return head('My Orders')+empty('📦','अभी कोई ऑर्डर नहीं है');
 return head('My Orders')+`<div class="px-4 space-y-3">${S.orders.map(o=>`<div class="bg-white rounded-2xl p-4"><div class="flex justify-between items-center mb-2"><span class="text-xs text-gray-400">#${o.id.slice(0,8).toUpperCase()} · ${when(o)}</span><span class="text-xs px-2 py-0.5 rounded-full ${stat[o.orderStatus]||''}">${esc(o.orderStatus)}</span></div>
-<p class="text-sm">${items(o)}</p><p class="font-bold text-primary mt-2">${fmt(o.totalAmount)} <span class="text-xs font-normal text-gray-500">डिलीवरी पर भुगतान</span></p></div>`).join('')}</div>`}
+<p class="text-sm">${items(o)}</p><p class="font-bold text-primary mt-2">${fmt(o.totalAmount)} <span class="text-xs font-normal text-gray-500">डिलीवरी पर भुगतान</span></p>${cancelUI(o)}</div>`).join('')}</div>`}
 function account(){const a=S.me.addresses||[];
 return head('My Account')+`<div class="px-4 space-y-3"><div class="bg-white rounded-2xl p-4"><p class="font-bold text-lg">${esc(uname())}</p><p class="text-sm text-gray-500">${esc(S.user.email)}</p></div>
 <div class="bg-white rounded-2xl p-4"><p class="font-medium mb-2">मेरे पते</p>${a.map(x=>`<p class="text-sm text-gray-600 mb-2">${esc(x.name)}, ${esc(x.line)}, ${esc(x.city)} - ${esc(x.pin)}</p>`).join('')||'<p class="text-sm text-gray-400 mb-2">कोई पता सेव नहीं है</p>'}<button class="text-primary font-medium" onclick="addrForm(0)">+ नया पता जोड़ें</button></div>
@@ -204,9 +190,27 @@ ${S.products.map(p=>`<div class="bg-white rounded-2xl p-3 flex gap-3 items-cente
 <div class="flex flex-col gap-1 text-xs"><button class="chip" onclick="productForm('${p.id}')">Edit</button><button class="chip" onclick="toggleP('${p.id}',${p.isActive===false})">${p.isActive===false?'Show':'Hide'}</button><button class="chip text-red-600" onclick="delP('${p.id}')">Delete</button></div></div>`).join('')}</div>`
 :`<div class="px-4 space-y-3">${S.all.map(o=>`<div class="bg-white rounded-2xl p-4 text-sm"><div class="flex justify-between mb-1"><b>#${o.id.slice(0,8).toUpperCase()}</b><span class="text-gray-400">${when(o)}</span></div>
 <p>${esc(o.userName)} · ${esc(o.shippingAddress?.phone)}</p><p class="text-gray-500">${esc(o.shippingAddress?.line)}, ${esc(o.shippingAddress?.city)} - ${esc(o.shippingAddress?.pin)}</p>
-<p class="my-2">${items(o)}</p><div class="flex justify-between items-center"><b class="text-primary">${fmt(o.totalAmount)}</b>
+<p class="my-2">${items(o)}</p>${adminCancel(o)}<div class="flex justify-between items-center"><b class="text-primary">${fmt(o.totalAmount)}</b>
 <select onchange="setStatus('${o.id}',this.value)" class="border rounded-lg p-1.5">${Object.keys(stat).map(s=>`<option ${o.orderStatus===s?'selected':''}>${s}</option>`).join('')}</select></div></div>`).join('')||empty('📭','अभी कोई ऑर्डर नहीं आया')}</div>`)}
 window.S=S;window.render=render;window.closeModal=closeModal;
+// ---------- कैंसल ----------
+const cancelUI=o=>{const r=o.cancelRequest,t=o.orderStatus;
+if(t==='placed')return `<button class="btn-o w-full mt-3" onclick="cancelOrder('${o.id}')">ऑर्डर कैंसल करें</button>`;
+if(t==='confirmed'){if(!r)return `<button class="btn-o w-full mt-3" onclick="cancelForm('${o.id}')">➤ कैंसल की रिक्वेस्ट भेजें</button>`;
+return `<p class="text-sm mt-3 p-2 rounded-lg ${r.status==='rejected'?'bg-red-50 text-red-700':'bg-amber-50 text-amber-700'}">${r.status==='pending'?'कैंसल की रिक्वेस्ट भेज दी है, जवाब का इंतज़ार है':'आपकी कैंसल की रिक्वेस्ट मना कर दी गई'}</p>`}
+if(t==='cancelled'&&r?.status==='approved')return '<p class="text-sm mt-3 text-gray-500">आपकी रिक्वेस्ट मंज़ूर हुई, ऑर्डर कैंसल है</p>';
+return ''};
+const adminCancel=o=>{const r=o.cancelRequest;if(!r)return '';
+if(r.status==='pending')return `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 my-2"><p class="font-medium text-amber-800">⚠ कैंसल की रिक्वेस्ट आई है</p><p class="text-sm my-1">वजह: ${esc(r.reason)}</p><div class="flex gap-2"><button class="btn flex-1 !py-2" onclick="decideCancel('${o.id}',1)">मंज़ूर करें</button><button class="btn-o flex-1 !py-2" onclick="decideCancel('${o.id}',0)">मना करें</button></div></div>`;
+return `<p class="text-xs my-2 text-gray-500">कैंसल रिक्वेस्ट: ${r.status==='approved'?'मंज़ूर की':'मना की'}</p>`};
+window.cancelOrder=async id=>{if(!confirm('यह ऑर्डर कैंसल करके हमेशा के लिए हटा दें?'))return;
+try{await deleteDoc(doc(db,'orders',id));toast('ऑर्डर कैंसल हो गया')}
+catch(e){toast(e.code==='permission-denied'?'ऑर्डर confirm हो चुका है, अब रिक्वेस्ट भेजें':'कैंसल नहीं हुआ: '+(e.code||''))}};
+window.cancelForm=id=>modal(`<h2 class="text-xl font-bold mb-2">कैंसल की रिक्वेस्ट</h2><p class="text-sm text-gray-500 mb-3">ऑर्डर confirm हो चुका है, इसलिए आपकी रिक्वेस्ट दुकान को जाएगी।</p>
+<textarea id="cr" rows="3" class="inp" placeholder="कैंसल करने की वजह"></textarea><button class="btn w-full mt-3" onclick="sendCancel('${id}')">➤ रिक्वेस्ट भेजें</button>`);
+window.sendCancel=async id=>{const r=$('#cr').value.trim();if(r.length<3)return toast('कैंसल की वजह लिखें');
+try{await updateDoc(doc(db,'orders',id),{cancelRequest:{reason:r,status:'pending'}});closeModal();toast('रिक्वेस्ट भेज दी')}catch(e){toast('Error: '+(e.code||''))}};
+window.decideCancel=async(id,ok)=>{try{await updateDoc(doc(db,'orders',id),ok?{orderStatus:'cancelled','cancelRequest.status':'approved'}:{'cancelRequest.status':'rejected'});toast(ok?'ऑर्डर कैंसल कर दिया':'रिक्वेस्ट मना की')}catch(e){toast('Error: '+(e.code||''))}};
 window.setStatus=async(id,s)=>{try{await updateDoc(doc(db,'orders',id),{orderStatus:s,...(s==='delivered'?{paymentStatus:'paid'}:{})});toast('Status बदल गया')}catch(e){toast('Error: '+e.code)}};
 window.toggleP=async(id,on)=>{try{await updateDoc(doc(db,'products',id),{isActive:on})}catch(e){toast('Error: '+e.code)}};
 window.delP=async id=>{if(confirm('यह प्रोडक्ट हमेशा के लिए हटाएँ?'))try{await deleteDoc(doc(db,'products',id));toast('हटा दिया')}catch(e){toast('Error: '+e.code)}};
