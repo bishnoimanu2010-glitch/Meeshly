@@ -22,6 +22,7 @@
 }
 </style>
 <!-- FIRESTORE RULES: साथ वाली firestore-rules.txt फ़ाइल में हैं। Firebase > Firestore > Rules में paste करके Publish करें। -->
+<style>html,body{overscroll-behavior-y:none}body:has(#modal),body:has(#viewer){overflow:hidden}#modal>div{overscroll-behavior:contain}</style>
 </head>
 <body class="bg-gray-100 text-ink font-sans">
 <div id="app" class="max-w-md mx-auto min-h-screen bg-gray-50 pb-24"></div>
@@ -132,7 +133,7 @@ window.setQ=v=>{S.q=v;renderGrid()};
 window.setCat=c=>{S.cat=c;render()};
 
 window.openProduct=id=>{const p=S.products.find(x=>x.id===id);if(!p)return;const v=p.variants||[];
-modal(`<img src="${esc(im(p))}" alt="" class="w-full h-56 object-cover rounded-2xl mb-3 bg-gray-100"><h2 class="text-xl font-bold pr-6">${esc(p.name)}</h2>
+modal(`${gallery(p)}<h2 class="text-xl font-bold pr-6">${esc(p.name)}</h2>
 <p class="text-primary text-2xl font-bold">${fmt(price(p))}</p><p class="text-sm text-gray-600 my-2">${esc(p.description)}</p>
 ${v.length?`<p class="font-medium mt-3">विकल्प चुनें</p><div class="flex flex-wrap gap-2 my-2">${v.map((x,i)=>`<label class="chip cursor-pointer"><input type="radio" name="var" value="${i}" ${i===0?'checked':''} class="mr-1">${esc(x.name)} (${fmt(x.price)})</label>`).join('')}</div>`:''}
 <div class="flex gap-2 mt-4"><button class="btn-o flex-1" onclick="addCart('${id}')">Add to cart</button><button class="btn flex-1" onclick="addCart('${id}',1)">Buy now</button></div>`)};
@@ -214,18 +215,46 @@ window.decideCancel=async(id,ok)=>{try{await updateDoc(doc(db,'orders',id),ok?{o
 window.setStatus=async(id,s)=>{try{await updateDoc(doc(db,'orders',id),{orderStatus:s,...(s==='delivered'?{paymentStatus:'paid'}:{})});toast('Status बदल गया')}catch(e){toast('Error: '+e.code)}};
 window.toggleP=async(id,on)=>{try{await updateDoc(doc(db,'products',id),{isActive:on})}catch(e){toast('Error: '+e.code)}};
 window.delP=async id=>{if(confirm('यह प्रोडक्ट हमेशा के लिए हटाएँ?'))try{await deleteDoc(doc(db,'products',id));toast('हटा दिया')}catch(e){toast('Error: '+e.code)}};
-window.productForm=id=>{const p=S.products.find(x=>x.id===id)||{};const f=[['pn','नाम',p.name],['pp','कीमत (₹)',p.price],['ps','सेल कीमत (ज़रूरी नहीं)',p.salePrice||''],['pc','कैटेगरी',p.category],['pv','विकल्प, जैसे: Small:199, Large:299',(p.variants||[]).map(v=>v.name+':'+v.price).join(', ')]];
-modal(`<h2 class="text-xl font-bold mb-3">${id?'प्रोडक्ट बदलें':'नया प्रोडक्ट'}</h2><div class="space-y-2">${f.map(([i,l,v])=>`<input id="${i}" placeholder="${l}" value="${esc(v)}" class="inp" ${i==='pp'||i==='ps'?'inputmode="numeric"':''}>`).join('')}
-<textarea id="pd" placeholder="विवरण" class="inp" rows="3">${esc(p.description)}</textarea><input id="pimg" type="hidden" value="${esc(im(p))}">
-<label class="block text-sm text-gray-500">फ़ोटो ${im(p)?'(नई चुनें तो बदल जाएगी)':''}<input id="pf" type="file" accept="image/*" class="block mt-1"></label>
-<button id="sv" class="btn w-full" onclick="saveP('${id||''}')">Save product</button></div>`)};
-window.saveP=async id=>{const g=i=>$('#'+i).value.trim(),b=$('#sv');b.disabled=true;b.textContent='Saving…';
-try{let img=g('pimg');const file=$('#pf').files[0];
-if(file){const fd=new FormData();fd.append('file',file);fd.append('upload_preset',CLOUDINARY.uploadPreset);
+let PF=[];
+const gal=p=>p.imgs?.length?p.imgs:(im(p)?[im(p)]:[]);
+const shrink=f=>new Promise(r=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const k=Math.min(1,1200/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>r(b||f),'image/jpeg',.82)};i.onerror=()=>r(f);i.src=u});
+const upload=async f=>{const fd=new FormData();fd.append('file',await shrink(f));fd.append('upload_preset',CLOUDINARY.uploadPreset);
 const j=await(await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY.cloudName}/image/upload`,{method:'POST',body:fd})).json();
-if(!j.secure_url)throw new Error(j.error?.message||'फ़ोटो अपलोड नहीं हुई');img=j.secure_url}
+if(!j.secure_url)throw new Error(j.error?.message||'फ़ोटो अपलोड नहीं हुई');return j.secure_url};
+const thumbs=()=>{const t=$('#pth');if(t)t.innerHTML=PF.map((u,i)=>`<div class="relative"><img src="${esc(u)}" alt="" class="w-16 h-16 rounded-lg object-cover"><button type="button" onclick="rmImg(${i})" aria-label="हटाएँ" class="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-5 h-5 text-xs leading-none">×</button></div>`).join('')};
+window.rmImg=i=>{PF.splice(i,1);thumbs()};
+const gallery=p=>{const g=gal(p);if(!g.length)return '<div class="w-full h-56 rounded-2xl mb-3 bg-gray-100"></div>';
+return `<img id="mainimg" src="${esc(g[0])}" data-i="0" alt="" onclick="openViewer('${p.id}',+this.dataset.i)" class="w-full h-56 object-cover rounded-2xl bg-gray-100 cursor-zoom-in">${g.length>1?`<div class="flex gap-2 overflow-x-auto py-2 mb-1">${g.map((u,i)=>`<img src="${esc(u)}" alt="" onclick="pick(this,${i})" class="w-14 h-14 rounded-lg object-cover shrink-0 border-2 ${i?'border-transparent':'border-primary'}">`).join('')}</div>`:'<div class="mb-3"></div>'}`};
+window.pick=(el,i)=>{const m=$('#mainimg');m.src=el.src;m.dataset.i=i;[...el.parentElement.children].forEach(c=>{c.classList.toggle('border-primary',c===el);c.classList.toggle('border-transparent',c!==el)})};
+const V={i:0,list:[],s:1,x:0,y:0};
+const vt=()=>{$('#vimg').style.transform=`translate(${V.x}px,${V.y}px) scale(${V.s})`};
+const vshow=()=>{$('#vimg').src=V.list[V.i];$('#vcnt').textContent=(V.i+1)+' / '+V.list.length;vt()};
+window.vgo=d=>{const n=V.i+d;if(n<0||n>=V.list.length)return;V.i=n;V.s=1;V.x=V.y=0;vshow()};
+window.closeViewer=()=>{if(history.state?.v)history.back();else $('#viewer')?.remove()};
+window.openViewer=(id,i)=>{const p=S.products.find(x=>x.id===id);if(!p)return;V.list=gal(p);V.i=i;V.s=1;V.x=V.y=0;
+const d=document.createElement('div');d.id='viewer';d.className='fixed inset-0 z-[70] bg-black flex items-center justify-center select-none';
+d.innerHTML=`<img id="vimg" alt="" draggable="false" class="max-w-full max-h-full" style="touch-action:none"><b id="vcnt" class="absolute top-4 left-4 text-white text-sm"></b><button onclick="closeViewer()" aria-label="बंद करें" class="absolute top-2 right-4 text-white text-4xl">×</button>
+${V.list.length>1?'<button onclick="vgo(-1)" aria-label="पिछली" class="absolute left-1 top-1/2 text-white text-5xl px-2">‹</button><button onclick="vgo(1)" aria-label="अगली" class="absolute right-1 top-1/2 text-white text-5xl px-2">›</button>':''}`;
+document.body.appendChild(d);history.pushState({p:S.page,v:1},'');vshow();
+const m=$('#vimg'),P=new Map();let d0=0,s0=1,sx=0,lt=0,mv=0;
+const dist=()=>{const[a,b]=[...P.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+m.onpointerdown=e=>{m.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});mv=0;if(P.size===2){d0=dist();s0=V.s}else sx=e.clientX};
+m.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+if(P.size===2){V.s=Math.min(5,Math.max(1,s0*dist()/d0));mv=1}else if(V.s>1){V.x+=e.clientX-o.x;V.y+=e.clientY-o.y;mv=1}vt()};
+m.onpointerup=m.onpointercancel=e=>{if(!P.delete(e.pointerId)||P.size)return;
+if(V.s<1.05){V.s=1;V.x=V.y=0;vt()}const dx=e.clientX-sx;
+if(!mv&&V.s===1&&Math.abs(dx)>60)vgo(dx<0?1:-1);
+else if(!mv&&Math.abs(dx)<10){const t=Date.now();if(t-lt<300){V.s=V.s>1?1:2.5;V.x=V.y=0;vt()}lt=t}}};
+window.productForm=id=>{const p=S.products.find(x=>x.id===id)||{};PF=gal(p);const f=[['pn','नाम',p.name],['pp','कीमत (₹)',p.price],['ps','सेल कीमत (ज़रूरी नहीं)',p.salePrice||''],['pc','कैटेगरी',p.category],['pv','विकल्प, जैसे: Small:199, Large:299',(p.variants||[]).map(v=>v.name+':'+v.price).join(', ')]];
+modal(`<h2 class="text-xl font-bold mb-3">${id?'प्रोडक्ट बदलें':'नया प्रोडक्ट'}</h2><div class="space-y-2">${f.map(([i,l,v])=>`<input id="${i}" placeholder="${l}" value="${esc(v)}" class="inp" ${i==='pp'||i==='ps'?'inputmode="numeric"':''}>`).join('')}
+<textarea id="pd" placeholder="विवरण" class="inp" rows="3">${esc(p.description)}</textarea><div id="pth" class="flex flex-wrap gap-2"></div>
+<label class="block text-sm text-gray-500">फ़ोटो (10 तक, एक साथ कई चुनें)<input id="pf" type="file" accept="image/*" multiple class="block mt-1"></label>
+<button id="sv" class="btn w-full" onclick="saveP('${id||''}')">Save product</button></div>`);thumbs()};
+window.saveP=async id=>{const g=i=>$('#'+i).value.trim(),b=$('#sv');b.disabled=true;b.textContent='Saving…';
+try{const files=[...$('#pf').files];if(PF.length+files.length>10)throw new Error('ज़्यादा से ज़्यादा 10 फ़ोटो');
+if(files.length)b.textContent='फ़ोटो चढ़ रही हैं…';const imgs=[...PF,...await Promise.all(files.map(upload))],img=imgs[0]||'';
 const variants=g('pv').split(',').map(x=>x.split(':')).filter(x=>x[0].trim()&&+x[1]).map(x=>({name:x[0].trim(),price:+x[1]}));
-const d={name:g('pn'),price:+g('pp'),salePrice:+g('ps')||0,category:g('pc'),description:g('pd'),img,variants};
+const d={name:g('pn'),price:+g('pp'),salePrice:+g('ps')||0,category:g('pc'),description:g('pd'),img,imgs,variants};
 if(!d.name||!(d.price>0))throw new Error('नाम और कीमत ज़रूरी हैं');
 id?await updateDoc(doc(db,'products',id),d):await addDoc(collection(db,'products'),{...d,isActive:true,createdAt:serverTimestamp()});
 closeModal();toast('सेव हो गया')}catch(e){toast(e.message||e.code);b.disabled=false;b.textContent='Save product'}};
@@ -238,7 +267,8 @@ $('#app').addEventListener('keydown',e=>{
 if(e.key==='Enter'&&e.target.id==='q'){e.preventDefault();e.target.blur()}
 if(e.key==='Enter'&&e.target.dataset?.id){e.preventDefault();openProduct(e.target.dataset.id)}});
 // बैक बटन: ऐप बंद नहीं होगा, सिर्फ़ पिछले पेज या खुली विंडो पर जाएगा
-addEventListener('popstate',e=>{const st=e.state||{},p=st.p||'home';$('#modal')?.remove();
+addEventListener('popstate',e=>{if($('#viewer')){$('#viewer').remove();return}
+const st=e.state||{},p=st.p||'home';$('#modal')?.remove();
 if(st.m){history.replaceState({p},'','#'+p);return}
 if(!S.user||!S.me)return;
 const same=p===S.page;if(!same){S.sc[S.page]=scrollY;S.page=p}
