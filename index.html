@@ -98,20 +98,20 @@ sub(query(collection(db,'orders'),where('userId','==',u.uid)),s=>{S.orders=s.doc
 });
 
 // ---------- layout ----------
-S.sc={};
+S.sc={};S.vi=0;const sk=(p,id)=>p==='product'?p+id:p;
 window.nav=p=>{const inM=!!history.state?.m;$('#modal')?.remove();
 if(p===S.page&&!inM)return scrollTo(0,0);
-S.sc[S.page]=scrollY;
+S.sc[sk(S.page,S.pid)]=scrollY;
 if(inM)history.replaceState({p},'','#'+p);else history.pushState({p},'','#'+p);
 S.page=p;render();scrollTo(0,0)};
 function render(){
 if(!S.user||!S.me)return;
 if(S.page==='admin'&&!isAdmin())S.page='home';
-const items=[['home','🏠','Home'],['cart','🛒','Cart'],['orders','📦','Orders'],['account','👤','Account']];
-$('#nav').classList.remove('hidden');
-$('#nav').innerHTML=items.map(([k,i,l])=>`<button onclick="nav('${k}')" class="flex flex-col items-center text-xs px-3 ${S.page===k?'text-primary font-semibold':'text-gray-500'}"><span class="text-xl relative">${i}${k==='cart'&&S.cart.length?`<b class="absolute -top-1 -right-3 bg-primary text-white rounded-full text-[10px] px-1.5">${S.cart.reduce((s,c)=>s+c.qty,0)}</b>`:''}</span>${l}</button>`).join('');
+const cur=S.page==='product'?'home':S.page;const items=[['home','🏠','Home'],['cart','🛒','Cart'],['orders','📦','Orders'],['account','👤','Account']];
+$('#nav').classList.toggle('hidden',S.page==='product');
+$('#nav').innerHTML=items.map(([k,i,l])=>`<button onclick="nav('${k}')" class="flex flex-col items-center text-xs px-3 ${cur===k?'text-primary font-semibold':'text-gray-500'}"><span class="text-xl relative">${i}${k==='cart'&&S.cart.length?`<b class="absolute -top-1 -right-3 bg-primary text-white rounded-full text-[10px] px-1.5">${S.cart.reduce((s,c)=>s+c.qty,0)}</b>`:''}</span>${l}</button>`).join('');
 if(S.page==='home'&&document.activeElement?.id==='q'){renderGrid();return}
-$('#app').innerHTML=({home,cart,orders,account,admin})[S.page]();
+$('#app').innerHTML=({home,cart,orders,account,admin,product})[S.page]();
 if(S.page==='home')renderGrid();
 }
 const head=t=>`<h1 class="text-xl font-bold px-4 pt-5 pb-3">${t}</h1>`;
@@ -132,15 +132,29 @@ g.innerHTML=l.length?l.map(p=>`<div role="button" tabindex="0" data-id="${esc(p.
 window.setQ=v=>{S.q=v;renderGrid()};
 window.setCat=c=>{S.cat=c;render()};
 
-window.openProduct=id=>{const p=S.products.find(x=>x.id===id);if(!p)return;const v=p.variants||[];
-modal(`${gallery(p)}<h2 class="text-xl font-bold pr-6">${esc(p.name)}</h2>
-<p class="text-primary text-2xl font-bold">${fmt(price(p))}</p><p class="text-sm text-gray-600 my-2">${esc(p.description)}</p>
-${v.length?`<p class="font-medium mt-3">विकल्प चुनें</p><div class="flex flex-wrap gap-2 my-2">${v.map((x,i)=>`<label class="chip cursor-pointer"><input type="radio" name="var" value="${i}" ${i===0?'checked':''} class="mr-1">${esc(x.name)} (${fmt(x.price)})</label>`).join('')}</div>`:''}
-<div class="flex gap-2 mt-4"><button class="btn-o flex-1" onclick="addCart('${id}')">Add to cart</button><button class="btn flex-1" onclick="addCart('${id}',1)">Buy now</button></div>`)};
-window.addCart=async(id,go)=>{const p=S.products.find(x=>x.id===id),r=document.querySelector('input[name=var]:checked'),v=r?p.variants[+r.value]:null;
-const cid=id+'_'+(v?r.value:'x'),ex=S.cart.find(c=>c.id===cid),ref=doc(db,'users',S.user.uid,'cart',cid);
+window.openProduct=id=>{if(!S.products.find(x=>x.id===id))return;S.sc[sk(S.page,S.pid)]=scrollY;history.pushState({p:'product',id},'','#product');S.pid=id;S.vi=0;S.page='product';render();scrollTo(0,0)};
+window.addCart=async(id,go)=>{const p=S.products.find(x=>x.id===id),vi=S.vi,v=p.variants?.[vi]||null;
+const cid=id+'_'+(v?vi:'x'),ex=S.cart.find(c=>c.id===cid),ref=doc(db,'users',S.user.uid,'cart',cid);
 try{ex?await updateDoc(ref,{qty:ex.qty+1}):await setDoc(ref,{productId:id,name:p.name,img:im(p),price:v?.price??price(p),qty:1,variantName:v?.name||'',addedAt:serverTimestamp()});
 if(go)nav('cart');else closeModal();toast('Cart में जुड़ गया')}catch(e){toast('Error: '+e.code)}};
+
+// ---------- प्रोडक्ट का पूरा पेज ----------
+const card=p=>`<div role="button" tabindex="0" data-id="${esc(p.id)}" class="bg-white rounded-2xl overflow-hidden shadow-sm cursor-pointer active:scale-95 transition"><img src="${esc(im(p))}" alt="" loading="lazy" class="w-full h-36 object-cover bg-gray-100 pointer-events-none" onerror="this.style.visibility='hidden'"><div class="p-3"><p class="text-sm font-medium truncate">${esc(p.name)}</p><p class="font-bold text-primary">${fmt(price(p))}</p></div></div>`;
+window.pgScroll=el=>{const c=$('#pgc');if(c)c.textContent=(Math.round(el.scrollLeft/el.clientWidth)+1)+' / '+el.children.length};
+function product(){const p=S.products.find(x=>x.id===S.pid);
+if(!p)return `<div class="p-4"><button onclick="history.back()" class="text-2xl">←</button>${empty('😕','यह प्रोडक्ट अब उपलब्ध नहीं है')}</div>`;
+const g=gal(p),v=p.variants||[],sv=v[S.vi],pr=sv?sv.price:price(p),mrp=p.price;
+const more=S.products.filter(x=>x.id!==p.id&&x.isActive!==false).sort((a,b)=>(b.category===p.category)-(a.category===p.category)||secs(b)-secs(a));
+return `<div class="relative"><button onclick="history.back()" aria-label="पीछे" class="absolute top-3 left-3 z-10 bg-white/90 rounded-full w-10 h-10 text-xl shadow">←</button>
+<div class="flex overflow-x-auto snap-x snap-mandatory" onscroll="pgScroll(this)" style="scrollbar-width:none">${g.length?g.map((u,i)=>`<img src="${esc(u)}" alt="" onclick="openViewer('${p.id}',${i})" class="w-full shrink-0 snap-center h-80 object-cover bg-gray-100 cursor-zoom-in">`).join(''):'<div class="w-full shrink-0 h-80 bg-gray-100"></div>'}</div>
+${g.length>1?`<span id="pgc" class="absolute bottom-3 right-3 bg-black/60 text-white text-xs rounded-full px-2 py-1">1 / ${g.length}</span>`:''}</div>
+<div class="bg-white p-4"><h1 class="text-lg font-semibold">${esc(p.name)}</h1>
+<p class="mt-1"><b class="text-2xl text-primary">${fmt(pr)}</b>${pr<mrp?` <s class="text-gray-400 ml-1">${fmt(mrp)}</s> <span class="text-green-600 text-sm font-medium">${Math.round((1-pr/mrp)*100)}% off</span>`:''}</p>
+<p class="text-xs text-gray-500 mt-1">💵 Cash on Delivery उपलब्ध</p></div>
+${v.length?`<div class="bg-white p-4 mt-2"><p class="font-medium mb-2">विकल्प चुनें</p><div class="flex flex-wrap gap-2">${v.map((x,i)=>`<button type="button" onclick="S.vi=${i};render()" class="chip ${i===S.vi?'sel':''}">${esc(x.name)} · ${fmt(x.price)}</button>`).join('')}</div></div>`:''}
+<div class="bg-white p-4 mt-2"><p class="font-medium mb-1">प्रोडक्ट की जानकारी</p><p class="text-sm text-gray-600 whitespace-pre-line">${esc(p.description)||'विवरण उपलब्ध नहीं है'}</p></div>
+${more.length?`<p class="font-semibold px-4 pt-4 pb-2">और प्रोडक्ट देखें</p><div class="grid grid-cols-2 gap-3 px-4 pb-28">${more.map(card).join('')}</div>`:'<div class="pb-28"></div>'}
+<div class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-white border-t p-3 flex gap-2 z-40"><button class="btn-o flex-1" onclick="addCart('${p.id}')">Add to cart</button><button class="btn flex-1" onclick="addCart('${p.id}',1)">Buy now</button></div>`}
 
 // ---------- cart & checkout ----------
 function cart(){if(!S.cart.length)return head('My Cart')+empty('🛒','आपका cart खाली है');
@@ -269,10 +283,10 @@ if(e.key==='Enter'&&e.target.dataset?.id){e.preventDefault();openProduct(e.targe
 // बैक बटन: ऐप बंद नहीं होगा, सिर्फ़ पिछले पेज या खुली विंडो पर जाएगा
 addEventListener('popstate',e=>{if($('#viewer')){$('#viewer').remove();return}
 const st=e.state||{},p=st.p||'home';$('#modal')?.remove();
-if(st.m){history.replaceState({p},'','#'+p);return}
+if(st.m){history.replaceState({p,id:st.id},'','#'+p);return}
 if(!S.user||!S.me)return;
-const same=p===S.page;if(!same){S.sc[S.page]=scrollY;S.page=p}
-render();if(!same)scrollTo(0,S.sc[p]||0)});
+const same=p===S.page&&(!st.id||st.id===S.pid);if(!same){S.sc[sk(S.page,S.pid)]=scrollY;S.page=p;if(st.id){S.pid=st.id;S.vi=0}}
+render();if(!same)scrollTo(0,S.sc[sk(p,st.id)]||0)});
 </script>
 </body>
 </html>
