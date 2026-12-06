@@ -9,8 +9,9 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <title>MyShop Pro</title>
-<link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<script src="https://cdn.tailwindcss.com" async onload="tailwind.config={theme:{extend:{colors:{primary:'#FF6B35',ink:'#2D3748'},fontFamily:{sans:['Hind','system-ui','sans-serif']}}}}"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{primary:'#FF6B35',ink:'#2D3748'},fontFamily:{sans:['Hind','system-ui','sans-serif']}}}}</script>
 <style type="text/tailwindcss">
 @layer components{
 .inp{@apply w-full p-3 border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/40}
@@ -22,22 +23,8 @@
 </style>
 <!-- FIRESTORE RULES: साथ वाली firestore-rules.txt फ़ाइल में हैं। Firebase > Firestore > Rules में paste करके Publish करें। -->
 <style>html,body{height:100%;overflow:hidden;overscroll-behavior:none}#app{position:fixed;inset:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}body:has(#modal),body:has(#viewer){overflow:hidden}#modal>div{overscroll-behavior:contain}</style>
-<style>
-#splash{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 32%,#ff9061,#ff6b35 55%,#e5541d);color:#fff;font-family:Hind,system-ui,sans-serif;text-align:center;transition:opacity .45s}
-#splash.out{opacity:0;visibility:hidden}
-.sp-logo{position:relative;width:132px;height:132px;margin:0 auto 22px;display:flex;align-items:center;justify-content:center}
-.sp-logo .ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(255,255,255,0),#fff);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));animation:spin 1.1s linear infinite;filter:drop-shadow(0 0 6px rgba(255,255,255,.8))}
-.sp-logo .tile{width:92px;height:92px;border-radius:28px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 12px 32px rgba(120,30,0,.35);animation:pulse 2s ease-in-out infinite}
-#splash h1{font-size:26px;font-weight:700;letter-spacing:.5px;margin:0}
-#splash p{margin:4px 0 0;opacity:.85;font-size:14px}
-#sp-msg{margin-top:28px;font-size:14px;min-height:20px}
-#sp-msg button{margin-top:10px;background:#fff;color:#FF6B35;border:0;border-radius:12px;padding:10px 18px;font-weight:700;font-size:15px}
-@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{50%{transform:scale(1.05)}}
-</style>
 </head>
 <body class="bg-gray-100 text-ink font-sans">
-<div id="splash"><div><div class="sp-logo"><i class="ring"></i><div class="tile"><svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><path d="M14 24h36l-3 28a4 4 0 0 1-4 3H21a4 4 0 0 1-4-3z" fill="#FF6B35"/><path d="M24 24v-4a8 8 0 0 1 16 0v4" fill="none" stroke="#FF6B35" stroke-width="4" stroke-linecap="round"/><circle cx="26" cy="33" r="2.4" fill="#fff"/><circle cx="38" cy="33" r="2.4" fill="#fff"/></svg></div></div><h1>MyShop Pro</h1><p>आपकी अपनी दुकान</p><div id="sp-msg"></div></div></div>
-<script>setTimeout(function(){var s=document.getElementById('splash');if(s&&!s.dataset.h)document.getElementById('sp-msg').innerHTML='इंटरनेट धीमा है या बंद है<br><button onclick="location.reload()">दोबारा कोशिश करें</button>'},10000)</script>
 <div id="app" class="max-w-md mx-auto min-h-screen bg-gray-50 pb-24"></div>
 <nav id="nav" class="hidden fixed bottom-0 inset-x-0 max-w-md mx-auto bg-white border-t flex justify-around py-2 z-40"></nav>
 <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 bg-ink text-white px-4 py-2 rounded-full text-sm z-[60] opacity-0 transition-opacity pointer-events-none"></div>
@@ -45,11 +32,11 @@
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,serverTimestamp,writeBatch,arrayUnion} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,doc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,serverTimestamp,writeBatch,arrayUnion} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const app=initializeApp({apiKey:"AIzaSyA7y_eeBswomOtDIM7C2nX0mf9QyddfTeM",authDomain:"meeshly-b09b2.firebaseapp.com",projectId:"meeshly-b09b2",storageBucket:"meeshly-b09b2.firebasestorage.app",messagingSenderId:"1070525404724",appId:"1:1070525404724:web:78fadfe3882fbe714b5c61"});
+const app=initializeApp({apiKey:"AIzaSyD88v0s_E8fm41so4nW5h-_L5GCfUOpeE0",authDomain:"my-shop-ankit-wali.firebaseapp.com",projectId:"my-shop-ankit-wali",storageBucket:"my-shop-ankit-wali.firebasestorage.app",messagingSenderId:"145917914661",appId:"1:145917914661:web:8dfaae330f2db2abf1d9cc"});
 const CLOUDINARY={cloudName:"asr33kyg",uploadPreset:"ml_default"};
-const auth=getAuth(app),db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+const auth=getAuth(app),db=getFirestore(app);
 
 // ---------- helpers ----------
 const $=s=>document.querySelector(s);
@@ -65,8 +52,6 @@ const closeModal=()=>{const m=$('#modal');if(!m)return;if(history.state?.m)histo
 const modal=h=>{const had=!!$('#modal');$('#modal')?.remove();const d=document.createElement('div');d.id='modal';d.className='fixed inset-0 z-50 bg-black/50 flex items-end justify-center';
 d.innerHTML=`<div class="bg-white w-full max-w-md rounded-t-3xl max-h-[92vh] overflow-y-auto p-5 relative"><button onclick="closeModal()" aria-label="Close" class="absolute right-4 top-2 text-3xl text-gray-400">×</button>${h}</div>`;
 d.onclick=e=>{if(e.target===d)closeModal()};document.body.appendChild(d);if(!had)history.pushState({p:S.page,m:1},'')};
-function hideSplash(){const d=$('#splash');if(!d||d.dataset.h)return;if(!window.tailwind&&performance.now()<8000)return void setTimeout(hideSplash,80);
-d.dataset.h=1;setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),500)},Math.max(0,700-performance.now()))}
 const sub=(q,fn)=>S.unsubs.push(onSnapshot(q,fn,e=>console.error(e.code)));
 const total=()=>S.cart.reduce((s,c)=>s+c.price*c.qty,0);
 const ADMINS=['bishnoimanu2010@gmail.com','mkstarbishnoi@gmail.com'];
@@ -74,7 +59,7 @@ const isAdmin=()=>ADMINS.includes((S.user?.email||'').toLowerCase());
 const uname=()=>S.me?.name||(S.user?.email||'User').split('@')[0];
 
 // ---------- auth ----------
-function authPage(){hideSplash();document.documentElement.dataset.pg='auth';
+function authPage(){document.documentElement.dataset.pg='auth';
 $('#nav').classList.add('hidden');
 $('#app').innerHTML=`<div class="p-6 pt-20"><h1 class="text-4xl font-bold text-primary text-center">MyShop Pro</h1>
 <p class="text-center text-gray-500 mt-1 mb-8">${mode==='login'?'अपने खाते में लॉगिन करें':'नया खाता बनाएँ'}</p>
@@ -91,7 +76,7 @@ const c=await createUserWithEmailAndPassword(auth,e,p);await setDoc(doc(db,'user
 sendEmailVerification(c.user).catch(()=>{})}}
 catch(x){toast((x.code||'error').replace('auth/','').replace(/-/g,' '))}};
 window.logout=()=>signOut(auth);
-function verifyPage(){hideSplash();document.documentElement.dataset.pg='auth';$('#nav').classList.add('hidden');
+function verifyPage(){document.documentElement.dataset.pg='auth';$('#nav').classList.add('hidden');
 $('#app').innerHTML=`<div class="p-6 pt-20 text-center"><div class="text-5xl mb-3">📧</div><h1 class="text-2xl font-bold">ईमेल verify करें</h1>
 <p class="text-gray-600 mt-2 mb-6"><b>${esc(S.user.email)}</b> पर भेजे गए लिंक को दबाएँ, फिर नीचे का बटन दबाएँ। ईमेल न मिले तो स्पैम देखें या "लिंक भेजें" दबाएँ।</p>
 <div class="space-y-3"><button class="btn w-full" onclick="checkVerified()">मैंने verify कर लिया</button><button class="btn-o w-full" onclick="resendV()">लिंक भेजें / दोबारा भेजें</button><button class="w-full text-gray-500 py-2" onclick="logout()">Logout</button></div></div>`}
@@ -100,14 +85,14 @@ window.checkVerified=async()=>{try{await auth.currentUser.reload();if(auth.curre
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 onAuthStateChanged(auth,u=>{
-S.unsubs.forEach(f=>f());S.unsubs=[];S.user=u;S.me=null;S.adm=false;S.mk=0;S.pl=0;S.page='home';
+S.unsubs.forEach(f=>f());S.unsubs=[];S.user=u;S.me=null;S.adm=false;S.mk=0;S.page='home';
 if(!u)return authPage();
 if(!u.emailVerified)return verifyPage();
 history.replaceState({p:'home'},'','#home');
 sub(doc(db,'users',u.uid),s=>{if(!s.exists()&&!S.mk){S.mk=1;setDoc(doc(db,'users',u.uid),{email:u.email||'',role:'user',addresses:[],createdAt:serverTimestamp()},{merge:true}).catch(()=>{})}
 S.me=s.exists()?s.data():{role:'user',addresses:[]};
 if(isAdmin()&&!S.adm){S.adm=true;sub(collection(db,'orders'),s=>{S.all=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>secs(b)-secs(a));render()})}render()});
-sub(collection(db,'products'),s=>{S.products=s.docs.map(d=>({id:d.id,...d.data()}));S.pl=1;render()});
+sub(collection(db,'products'),s=>{S.products=s.docs.map(d=>({id:d.id,...d.data()}));render()});
 sub(collection(db,'users',u.uid,'cart'),s=>{S.cart=s.docs.map(d=>({id:d.id,...d.data()}));render()});
 sub(query(collection(db,'orders'),where('userId','==',u.uid)),s=>{S.orders=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>secs(b)-secs(a));render()});
 });
@@ -121,7 +106,6 @@ if(inM)history.replaceState({p},'','#'+p);else history.pushState({p},'','#'+p);
 S.page=p;render();$('#app').scrollTop=0};
 function render(){
 if(!S.user||!S.me)return;
-hideSplash();
 if(S.page==='admin'&&!isAdmin())S.page='home';
 document.documentElement.dataset.pg=S.page;
 const cur=S.page==='product'?'home':S.page;const items=[['home','🏠','Home'],['cart','🛒','Cart'],['orders','📦','Orders'],['account','👤','Account']];
@@ -143,7 +127,7 @@ function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded
 function renderGrid(){const g=$('#grid');if(!g)return;
 const q=S.q.trim().toLowerCase();
 const l=S.products.filter(p=>p.isActive!==false&&(S.cat==='All'||p.category===S.cat)&&String(p.name||'').toLowerCase().includes(q)).sort((a,b)=>secs(b)-secs(a));
-g.innerHTML=!S.pl?Array(6).fill('<div class="bg-white rounded-2xl h-48 animate-pulse"></div>').join(''):l.length?l.map(p=>`<div role="button" tabindex="0" data-id="${esc(p.id)}" class="bg-white rounded-2xl overflow-hidden shadow-sm text-left cursor-pointer active:scale-95 transition">
+g.innerHTML=l.length?l.map(p=>`<div role="button" tabindex="0" data-id="${esc(p.id)}" class="bg-white rounded-2xl overflow-hidden shadow-sm text-left cursor-pointer active:scale-95 transition">
 <img src="${esc(im(p))}" alt="" loading="lazy" draggable="false" class="w-full h-36 object-cover bg-gray-100 pointer-events-none" onerror="this.style.visibility='hidden'">
 <div class="p-3"><p class="text-sm font-medium truncate">${esc(p.name)}</p><p class="font-bold text-primary">${fmt(price(p))} ${price(p)<p.price?`<s class="text-xs font-normal text-gray-400">${fmt(p.price)}</s>`:''}</p></div></div>`).join(''):`<div class="col-span-2">${empty('🛍️',S.products.length?'कोई प्रोडक्ट नहीं मिला':'अभी कोई प्रोडक्ट नहीं है')}</div>`}
 window.setQ=v=>{S.q=v;renderGrid()};
