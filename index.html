@@ -31,10 +31,12 @@
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,reauthenticateWithCredential,EmailAuthProvider,updatePassword,verifyBeforeUpdateEmail,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,collection,doc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,serverTimestamp,writeBatch,arrayUnion} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app=initializeApp({apiKey:"AIzaSyD88v0s_E8fm41so4nW5h-_L5GCfUOpeE0",authDomain:"my-shop-ankit-wali.firebaseapp.com",projectId:"my-shop-ankit-wali",storageBucket:"my-shop-ankit-wali.firebasestorage.app",messagingSenderId:"145917914661",appId:"1:145917914661:web:8dfaae330f2db2abf1d9cc"});
+const APPCHECK_KEY=''; // बॉट रोकने के लिए: Firebase App Check की reCAPTCHA v3 साइट-की यहाँ डालें
+if(APPCHECK_KEY){const ac=await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js');ac.initializeAppCheck(app,{provider:new ac.ReCaptchaV3Provider(APPCHECK_KEY),isTokenAutoRefreshEnabled:true})}
 const CLOUDINARY={cloudName:"asr33kyg",uploadPreset:"ml_default"};
 const auth=getAuth(app),db=getFirestore(app);
 
@@ -47,11 +49,11 @@ const price=p=>p.salePrice&&p.salePrice<p.price?p.salePrice:p.price;
 const secs=x=>x.createdAt?.seconds||0;
 const S={user:null,me:null,products:[],cart:[],orders:[],all:[],page:'home',tab:'products',cat:'All',q:'',unsubs:[],adm:false};
 let mode='login';
-const toast=m=>{const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,2400)};
+const toast=m=>{const t=$('#toast');t.textContent=tr(m);t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,2400)};
 const closeModal=()=>{const m=$('#modal');if(!m)return;if(history.state?.m)history.back();else m.remove()};
 const modal=h=>{const had=!!$('#modal');$('#modal')?.remove();const d=document.createElement('div');d.id='modal';d.className='fixed inset-0 z-50 bg-black/50 flex items-end justify-center';
 d.innerHTML=`<div class="bg-white w-full max-w-md rounded-t-3xl max-h-[92vh] overflow-y-auto p-5 relative"><button onclick="closeModal()" aria-label="Close" class="absolute right-4 top-2 text-3xl text-gray-400">×</button>${h}</div>`;
-d.onclick=e=>{if(e.target===d)closeModal()};document.body.appendChild(d);if(!had)history.pushState({p:S.page,m:1},'')};
+d.onclick=e=>{if(e.target===d)closeModal()};document.body.appendChild(d);if(!had)history.pushState({p:S.page,m:1},'');trDom(d)};
 const sub=(q,fn)=>S.unsubs.push(onSnapshot(q,fn,e=>console.error(e.code)));
 const total=()=>S.cart.reduce((s,c)=>s+c.price*c.qty,0);
 const ADMINS=['bishnoimanu2010@gmail.com','mkstarbishnoi@gmail.com'];
@@ -59,22 +61,71 @@ const isAdmin=()=>ADMINS.includes((S.user?.email||'').toLowerCase());
 const uname=()=>S.me?.name||(S.user?.email||'User').split('@')[0];
 
 // ---------- auth ----------
-function authPage(){document.documentElement.dataset.pg='auth';
+function authPage(){authPage0();trDom($('#app'))}
+function authPage0(){document.documentElement.dataset.pg='auth';
 $('#nav').classList.add('hidden');
-$('#app').innerHTML=`<div class="p-6 pt-20"><h1 class="text-4xl font-bold text-primary text-center">MyShop Pro</h1>
+$('#app').innerHTML=`<div class="p-6 pt-12"><div class="text-right mb-6"><select onchange="setLang(this.value)" class="border rounded-lg p-1.5 bg-white">${langOpts()}</select></div><h1 class="text-4xl font-bold text-primary text-center">MyShop Pro</h1>
 <p class="text-center text-gray-500 mt-1 mb-8">${mode==='login'?'अपने खाते में लॉगिन करें':'नया खाता बनाएँ'}</p>
-<div class="space-y-3">${mode==='signup'?'<input id="n" placeholder="आपका नाम" class="inp"><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="मोबाइल नंबर (10 अंक)" class="inp">':''}
+<div class="space-y-3">${mode==='signup'?'<input id="n" placeholder="आपका नाम" class="inp"><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="मोबाइल नंबर (10 अंक)" class="inp">'+CAP():''}
 <input id="e" type="email" placeholder="Email" class="inp"><input id="p" type="password" placeholder="Password (कम से कम 6 अक्षर)" class="inp">
 <button class="btn w-full" onclick="doAuth()">${mode==='login'?'Login':'Sign up'}</button>
-<button class="w-full text-primary font-medium py-2" onclick="setMode('${mode==='login'?'signup':'login'}')">${mode==='login'?'नया खाता बनाएँ':'पहले से खाता है? Login'}</button></div></div>`}
+<button class="w-full text-primary font-medium py-2" onclick="setMode('${mode==='login'?'signup':'login'}')">${mode==='login'?'नया खाता बनाएँ':'पहले से खाता है? Login'}</button>${mode==='login'?'<button class="w-full text-gray-500 text-sm py-1" onclick="forgot()">पासवर्ड भूल गए?</button>':''}</div></div>`}
 window.setMode=m=>{mode=m;authPage()};
+// ---------- भाषा (11), सेटिंग, बॉट-जाँच ----------
+const LANGS=[['hi','हिन्दी'],['en','English'],['gu','ગુજરાતી'],['mr','मराठी'],['pa','ਪੰਜਾਬੀ'],['bn','বাংলা'],['ta','தமிழ்'],['te','తెలుగు'],['kn','ಕನ್ನಡ'],['ur','اردو'],['ml','മലയാളം']];
+const K='Home|Cart|Orders|Account|Add to cart|Buy now|Checkout|Place order|Total|Logout|Login|Sign up|प्रोडक्ट खोजें…|साइज़ / विकल्प चुनें|प्रोडक्ट की जानकारी|और प्रोडक्ट देखें|सेटिंग्स|भाषा'.split('|'),TR=Object.fromEntries(Object.entries({en:'Home|Cart|Orders|Account|Add to cart|Buy now|Checkout|Place order|Total|Logout|Login|Sign up|Search products…|Choose size / option|Product details|More products|Settings|Language',gu:'હોમ|કાર્ટ|ઓર્ડર|ખાતું|કાર્ટમાં ઉમેરો|હમણાં ખરીદો|ચેકઆઉટ|ઓર્ડર આપો|કુલ|લૉગઆઉટ|લૉગિન|સાઇન અપ|પ્રોડક્ટ શોધો…|સાઇઝ / વિકલ્પ પસંદ કરો|પ્રોડક્ટની માહિતી|વધુ પ્રોડક્ટ જુઓ|સેટિંગ્સ|ભાષા',mr:'होम|कार्ट|ऑर्डर|खाते|कार्टमध्ये जोडा|आत्ताच खरेदी करा|चेकआउट|ऑर्डर द्या|एकूण|लॉगआउट|लॉगिन|साइन अप|उत्पादन शोधा…|साइज / पर्याय निवडा|उत्पादनाची माहिती|आणखी उत्पादने पहा|सेटिंग्ज|भाषा',pa:'ਹੋਮ|ਕਾਰਟ|ਆਰਡਰ|ਖਾਤਾ|ਕਾਰਟ ਵਿੱਚ ਪਾਓ|ਹੁਣੇ ਖਰੀਦੋ|ਚੈੱਕਆਊਟ|ਆਰਡਰ ਕਰੋ|ਕੁੱਲ|ਲੌਗਆਊਟ|ਲੌਗਇਨ|ਸਾਈਨ ਅੱਪ|ਪ੍ਰੋਡਕਟ ਲੱਭੋ…|ਸਾਈਜ਼ / ਵਿਕਲਪ ਚੁਣੋ|ਪ੍ਰੋਡਕਟ ਦੀ ਜਾਣਕਾਰੀ|ਹੋਰ ਪ੍ਰੋਡਕਟ ਵੇਖੋ|ਸੈਟਿੰਗਾਂ|ਭਾਸ਼ਾ',bn:'হোম|কার্ট|অর্ডার|অ্যাকাউন্ট|কার্টে যোগ করুন|এখনই কিনুন|চেকআউট|অর্ডার করুন|মোট|লগআউট|লগইন|সাইন আপ|পণ্য খুঁজুন…|সাইজ / বিকল্প বেছে নিন|পণ্যের তথ্য|আরও পণ্য দেখুন|সেটিংস|ভাষা',ta:'முகப்பு|கார்ட்|ஆர்டர்கள்|கணக்கு|கார்ட்டில் சேர்|இப்போதே வாங்கு|செக்அவுட்|ஆர்டர் செய்|மொத்தம்|வெளியேறு|உள்நுழை|பதிவு செய்|பொருட்களைத் தேடு…|அளவு / விருப்பத்தைத் தேர்வு செய்|பொருள் விவரம்|மேலும் பொருட்கள்|அமைப்புகள்|மொழி',te:'హోమ్|కార్ట్|ఆర్డర్లు|ఖాతా|కార్ట్‌కు జోడించు|ఇప్పుడే కొనండి|చెక్అవుట్|ఆర్డర్ చేయండి|మొత్తం|లాగ్అవుట్|లాగిన్|సైన్ అప్|ఉత్పత్తులను వెతకండి…|సైజ్ / ఎంపికను ఎంచుకోండి|ఉత్పత్తి వివరాలు|మరిన్ని ఉత్పత్తులు చూడండి|సెట్టింగ్‌లు|భాష',kn:'ಹೋಮ್|ಕಾರ್ಟ್|ಆರ್ಡರ್‌ಗಳು|ಖಾತೆ|ಕಾರ್ಟ್‌ಗೆ ಸೇರಿಸಿ|ಈಗಲೇ ಖರೀದಿಸಿ|ಚೆಕ್‌ಔಟ್|ಆರ್ಡರ್ ಮಾಡಿ|ಒಟ್ಟು|ಲಾಗ್‌ಔಟ್|ಲಾಗಿನ್|ಸೈನ್ ಅಪ್|ಉತ್ಪನ್ನಗಳನ್ನು ಹುಡುಕಿ…|ಗಾತ್ರ / ಆಯ್ಕೆ ಆರಿಸಿ|ಉತ್ಪನ್ನದ ಮಾಹಿತಿ|ಇನ್ನಷ್ಟು ಉತ್ಪನ್ನಗಳು|ಸೆಟ್ಟಿಂಗ್‌ಗಳು|ಭಾಷೆ',ur:'ہوم|کارٹ|آرڈرز|اکاؤنٹ|کارٹ میں شامل کریں|ابھی خریدیں|چیک آؤٹ|آرڈر کریں|کل|لاگ آؤٹ|لاگ اِن|سائن اپ|مصنوعات تلاش کریں…|سائز / آپشن منتخب کریں|مصنوعات کی تفصیل|مزید مصنوعات دیکھیں|ترتیبات|زبان',ml:'ഹോം|കാർട്ട്|ഓർഡറുകൾ|അക്കൗണ്ട്|കാർട്ടിൽ ചേർക്കുക|ഇപ്പോൾ വാങ്ങുക|ചെക്ക്ഔട്ട്|ഓർഡർ ചെയ്യുക|ആകെ|ലോഗൗട്ട്|ലോഗിൻ|സൈൻ അപ്പ്|ഉൽപ്പന്നങ്ങൾ തിരയുക…|വലുപ്പം / ഓപ്ഷൻ തിരഞ്ഞെടുക്കുക|ഉൽപ്പന്ന വിവരം|കൂടുതൽ ഉൽപ്പന്നങ്ങൾ|ക്രമീകരണങ്ങൾ|ഭാഷ'}).map(([a,b])=>[a,b.split('|')]));
+let LANG=(()=>{try{return localStorage.getItem('lang')||'hi'}catch{return 'hi'}})();if(!TR[LANG]&&LANG!=='hi')LANG='hi';
+const applyDir=()=>{document.documentElement.dir=LANG==='ur'?'rtl':'ltr';document.documentElement.lang=LANG};applyDir();
+const tr=x=>{if(LANG==='hi')return x;const i=K.indexOf(String(x).trim());return i<0?x:(TR[LANG][i]||x)};
+const trDom=r=>{if(LANG==='hi'||!r)return;const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT);let n;
+while(n=w.nextNode()){const t=n.nodeValue.trim();if(t){const y=tr(t);if(y!==t)n.nodeValue=n.nodeValue.replace(t,y)}}
+r.querySelectorAll('[placeholder]').forEach(e=>{e.placeholder=tr(e.placeholder)})};
+const langOpts=()=>LANGS.map(([c,n])=>`<option value="${c}" ${c===LANG?'selected':''}>${n}</option>`).join('');
+window.setLang=c=>{LANG=c;try{localStorage.setItem('lang',c)}catch{}applyDir();if(!S.user)authPage();else if(!S.user.emailVerified)verifyPage();else render()};
+const CQ={a:0,b:0,t:0};
+const CAP=()=>{CQ.a=2+Math.floor(Math.random()*8);CQ.b=2+Math.floor(Math.random()*8);CQ.t=Date.now();
+return `<input id="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px"><input id="cq" inputmode="numeric" placeholder="इंसान हैं? ${CQ.a} + ${CQ.b} = ?" class="inp">`};
+const SU=()=>{try{return(JSON.parse(localStorage.getItem('su'))||[]).filter(t=>Date.now()-t<864e5)}catch{return[]}};
+function settings(){return head('सेटिंग्स')+`<div class="px-4 space-y-3">
+<div class="bg-white rounded-2xl p-4 space-y-2"><p class="font-medium">भाषा</p><select onchange="setLang(this.value)" class="inp">${langOpts()}</select></div>
+<div class="bg-white rounded-2xl p-4 space-y-2"><p class="font-medium">प्रोफ़ाइल</p><input id="sn" class="inp" placeholder="नाम / यूज़र नेम" maxlength="40" value="${esc(uname())}"><input id="sp" class="inp" inputmode="numeric" maxlength="10" placeholder="मोबाइल नंबर" value="${esc(S.me.phone)}"><button class="btn w-full" onclick="saveProfile()">Save</button></div>
+<div class="bg-white rounded-2xl p-4 space-y-2"><p class="font-medium">ईमेल या पासवर्ड बदलें</p><input id="cp" type="password" class="inp" placeholder="अभी का पासवर्ड"><input id="ne" type="email" class="inp" placeholder="नया ईमेल (ज़रूरी नहीं)" ${isAdmin()?'disabled':''}><input id="np" type="password" class="inp" placeholder="नया पासवर्ड (ज़रूरी नहीं)"><button class="btn w-full" onclick="saveLogin()">बदलें</button>${isAdmin()?'<p class="text-xs text-gray-500">एडमिन का ईमेल बदला नहीं जा सकता</p>':''}</div></div>`}
+window.saveProfile=async()=>{const n=$('#sn').value.trim(),ph=$('#sp').value.trim();
+if(n.length<2)return toast('सही नाम लिखें');if(ph&&!/^[6-9]\d{9}$/.test(ph))return toast('सही 10 अंकों का मोबाइल नंबर डालें');
+try{await updateDoc(doc(db,'users',S.user.uid),{name:n,...(ph?{phone:ph}:{})});toast('सेव हो गया')}catch(e){toast(authMsg(e))}};
+window.saveLogin=async()=>{const cp=$('#cp').value,ne=$('#ne').value.trim(),np=$('#np').value,u=auth.currentUser;
+if(!cp)return toast('अभी का पासवर्ड डालें');if(!ne&&!np)return toast('नया ईमेल या नया पासवर्ड लिखें');
+if(np&&np.length<6)return toast('पासवर्ड कम से कम 6 अक्षर का रखें');
+try{await reauthenticateWithCredential(u,EmailAuthProvider.credential(u.email,cp));
+if(np)await updatePassword(u,np);if(ne&&!isAdmin())await verifyBeforeUpdateEmail(u,ne);
+['cp','ne','np'].forEach(i=>$('#'+i).value='');
+toast(ne&&!isAdmin()?'नए ईमेल पर लिंक भेजा है, उसे दबाने पर ईमेल बदलेगा':'पासवर्ड बदल गया')}catch(x){toast(authMsg(x))}};
+// सुरक्षित संदेश, कोशिशों पर रोक, पासवर्ड रीसेट
+const LK=()=>{try{return JSON.parse(localStorage.getItem('lk'))||{n:0,u:0}}catch{return{n:0,u:0}}};
+const lkSet=v=>{try{localStorage.setItem('lk',JSON.stringify(v))}catch{}};
+const lockLeft=()=>Math.max(0,Math.ceil((LK().u-Date.now())/1000));
+const lockFail=()=>{const v=LK();v.n++;if(v.n>=5)v.u=Date.now()+60000*Math.min(v.n-4,5);lkSet(v)};
+const lockOk=()=>lkSet({n:0,u:0});
+const authMsg=x=>{const c=(x?.code||'').replace('auth/','');
+if(/invalid-credential|wrong-password|user-not-found|invalid-email|missing-password/.test(c))return 'ईमेल या पासवर्ड गलत है';
+if(c==='email-already-in-use')return 'इस ईमेल से खाता नहीं बन सका। लॉगिन करें या पासवर्ड रीसेट करें';
+if(c==='weak-password')return 'पासवर्ड कम से कम 6 अक्षर का रखें';
+if(c==='too-many-requests')return 'बहुत कोशिशें हो गईं, कुछ देर बाद फिर करें';
+if(c==='network-request-failed')return 'इंटरनेट जाँचें और फिर कोशिश करें';
+return 'कुछ गड़बड़ हुई, दोबारा कोशिश करें'};
+window.forgot=async()=>{const e=$('#e').value.trim();if(!e)return toast('पहले ऊपर अपना ईमेल लिखें');
+try{await sendPasswordResetEmail(auth,e)}catch(x){if(x.code==='auth/too-many-requests')return toast(authMsg(x))}
+toast('अगर यह ईमेल रजिस्टर है, तो रीसेट लिंक भेज दिया गया है')};
 window.doAuth=async()=>{const e=$('#e').value.trim(),p=$('#p').value;
 if(!e||p.length<6)return toast('Email और 6+ अक्षर का password डालें');
-try{if(mode==='login')await signInWithEmailAndPassword(auth,e,p);
+if(mode==='login'&&lockLeft())return toast(`बहुत कोशिशें हो गईं, ${lockLeft()} सेकंड बाद फिर करें`);
+try{if(mode==='login'){await signInWithEmailAndPassword(auth,e,p);lockOk()}
 else{const ph=$('#ph').value.trim();if(!/^[6-9]\d{9}$/.test(ph))return toast('सही 10 अंकों का मोबाइल नंबर डालें');
-const c=await createUserWithEmailAndPassword(auth,e,p);await setDoc(doc(db,'users',c.user.uid),{name:$('#n').value.trim()||'User',phone:ph,email:e,role:'user',addresses:[],createdAt:serverTimestamp()});
+if($('#hp').value||Date.now()-CQ.t<3000||+$('#cq').value!==CQ.a+CQ.b)return toast('इंसान होने की जाँच गलत है, दोबारा कोशिश करें');
+if(SU().length>=3)return toast('इस फ़ोन से आज बहुत खाते बन चुके हैं, कल कोशिश करें');
+const c=await createUserWithEmailAndPassword(auth,e,p);try{localStorage.setItem('su',JSON.stringify([...SU(),Date.now()]))}catch{}await setDoc(doc(db,'users',c.user.uid),{name:$('#n').value.trim()||'User',phone:ph,email:e,role:'user',addresses:[],createdAt:serverTimestamp()});
 sendEmailVerification(c.user).catch(()=>{})}}
-catch(x){toast((x.code||'error').replace('auth/','').replace(/-/g,' '))}};
+catch(x){if(mode==='login'&&/credential|password|user-not-found/.test(x.code||''))lockFail();toast(authMsg(x))}};
 window.logout=()=>signOut(auth);
 function verifyPage(){document.documentElement.dataset.pg='auth';$('#nav').classList.add('hidden');
 $('#app').innerHTML=`<div class="p-6 pt-20 text-center"><div class="text-5xl mb-3">📧</div><h1 class="text-2xl font-bold">ईमेल verify करें</h1>
@@ -108,12 +159,12 @@ function render(){
 if(!S.user||!S.me)return;
 if(S.page==='admin'&&!isAdmin())S.page='home';
 document.documentElement.dataset.pg=S.page;
-const cur=S.page==='product'?'home':S.page;const items=[['home','🏠','Home'],['cart','🛒','Cart'],['orders','📦','Orders'],['account','👤','Account']];
+const cur=S.page==='product'?'home':S.page==='settings'?'account':S.page;const items=[['home','🏠','Home'],['cart','🛒','Cart'],['orders','📦','Orders'],['account','👤','Account']];
 $('#nav').classList.toggle('hidden',S.page==='product');
 $('#nav').innerHTML=items.map(([k,i,l])=>`<button onclick="nav('${k}')" class="flex flex-col items-center text-xs px-3 ${cur===k?'text-primary font-semibold':'text-gray-500'}"><span class="text-xl relative">${i}${k==='cart'&&S.cart.length?`<b class="absolute -top-1 -right-3 bg-primary text-white rounded-full text-[10px] px-1.5">${S.cart.reduce((s,c)=>s+c.qty,0)}</b>`:''}</span>${l}</button>`).join('');
 if(S.page==='home'&&document.activeElement?.id==='q'){renderGrid();return}
-$('#app').innerHTML=({home,cart,orders,account,admin,product})[S.page]();
-if(S.page==='home')renderGrid();
+$('#app').innerHTML=({home,cart,orders,account,admin,product,settings})[S.page]();
+if(S.page==='home')renderGrid();trDom($('#app'));trDom($('#nav'));
 }
 const head=t=>`<h1 class="text-xl font-bold px-4 pt-5 pb-3">${t}</h1>`;
 const empty=(i,t)=>`<div class="text-center text-gray-400 py-20 px-6"><div class="text-5xl mb-2">${i}</div>${t}</div>`;
@@ -197,7 +248,7 @@ function account(){const a=S.me.addresses||[];
 return head('My Account')+`<div class="px-4 space-y-3"><div class="bg-white rounded-2xl p-4"><p class="font-bold text-lg">${esc(uname())}</p><p class="text-sm text-gray-500">${esc(S.user.email)}</p></div>
 <div class="bg-white rounded-2xl p-4"><p class="font-medium mb-2">मेरे पते</p>${a.map(x=>`<p class="text-sm text-gray-600 mb-2">${esc(x.name)}, ${esc(x.line)}, ${esc(x.city)} - ${esc(x.pin)}</p>`).join('')||'<p class="text-sm text-gray-400 mb-2">कोई पता सेव नहीं है</p>'}<button class="text-primary font-medium" onclick="addrForm(0)">+ नया पता जोड़ें</button></div>
 ${isAdmin()?'<button class="btn w-full" onclick="nav(\'admin\')">Admin panel खोलें</button>':''}
-<button class="btn-o w-full" onclick="logout()">Logout</button></div>`}
+<button class="btn-o w-full" onclick="nav('settings')">सेटिंग्स</button><button class="btn-o w-full" onclick="logout()">Logout</button></div>`}
 
 // ---------- admin ----------
 function admin(){const tab=k=>`<button onclick="S.tab='${k}';render()" class="chip ${S.tab===k?'sel':''}">${k==='products'?'Products':'Orders ('+S.all.length+')'}</button>`;
