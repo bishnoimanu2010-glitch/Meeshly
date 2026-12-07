@@ -2,13 +2,20 @@
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
+<script>
+// Meeshly - सिर्फ App में खुलेगी
+if (!window.location.search.includes("from=app") && !window.matchMedia('(display-mode: standalone)').matches) {
+  document.write("<h2 style='text-align:center;margin-top:100px;font-family:sans-serif'>Please Open in Meeshly App</h2>");
+  throw new Error("Open in App");
+}
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FF6B35">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
-<title>MyShop Pro</title>
+<title>Meeshly</title>
 <link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>tailwind.config={theme:{extend:{colors:{primary:'#FF6B35',ink:'#2D3748'},fontFamily:{sans:['Hind','system-ui','sans-serif']}}}}</script>
@@ -64,7 +71,7 @@ const uname=()=>S.me?.name||(S.user?.email||'User').split('@')[0];
 function authPage(){authPage0();trDom($('#app'))}
 function authPage0(){document.documentElement.dataset.pg='auth';
 $('#nav').classList.add('hidden');
-$('#app').innerHTML=`<div class="p-6 pt-12"><div class="text-right mb-6"><select onchange="setLang(this.value)" class="border rounded-lg p-1.5 bg-white">${langOpts()}</select></div><h1 class="text-4xl font-bold text-primary text-center">MyShop Pro</h1>
+$('#app').innerHTML=`<div class="p-6 pt-12"><div class="text-right mb-6"><select onchange="setLang(this.value)" class="border rounded-lg p-1.5 bg-white">${langOpts()}</select></div><h1 class="text-4xl font-bold text-primary text-center">Meeshly</h1>
 <p class="text-center text-gray-500 mt-1 mb-8">${mode==='login'?'अपने खाते में लॉगिन करें':'नया खाता बनाएँ'}</p>
 <div class="space-y-3">${mode==='signup'?'<input id="n" placeholder="आपका नाम" class="inp"><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="मोबाइल नंबर (10 अंक)" class="inp">'+CAP():''}
 <input id="e" type="email" placeholder="Email" class="inp"><input id="p" type="password" placeholder="Password (कम से कम 6 अक्षर)" class="inp">
@@ -171,7 +178,7 @@ const empty=(i,t)=>`<div class="text-center text-gray-400 py-20 px-6"><div class
 
 // ---------- home ----------
 const cats=()=>['All',...new Set(S.products.filter(p=>p.isActive!==false).map(p=>p.category).filter(Boolean))];
-function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded-b-3xl"><p class="text-sm opacity-90">नमस्ते ${esc(uname())}</p><h1 class="text-2xl font-bold mb-3">MyShop Pro</h1>
+function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded-b-3xl"><p class="text-sm opacity-90">नमस्ते ${esc(uname())}</p><h1 class="text-2xl font-bold mb-3">Meeshly</h1>
 <input id="q" type="search" enterkeyhint="search" autocomplete="off" value="${esc(S.q)}" oninput="setQ(this.value)" placeholder="प्रोडक्ट खोजें…" class="w-full p-3 rounded-xl text-ink focus:outline-none"></div>
 <div class="flex gap-2 overflow-x-auto px-4 py-3">${cats().map(c=>`<button type="button" data-c="${esc(c)}" class="chip ${S.cat===c?'sel':''}">${esc(c)}</button>`).join('')}</div>
 <div id="grid" class="grid grid-cols-2 gap-3 px-4"></div>`}
