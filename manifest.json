@@ -1,6 +1,6 @@
 {
-  "name": "MyShop Pro",
-  "short_name": "MyShop",
+  "name": "Meeshly",
+  "short_name": "Meeshly",
   "id": "./?from=app",
   "start_url": "./?from=app",
   "scope": "./",
