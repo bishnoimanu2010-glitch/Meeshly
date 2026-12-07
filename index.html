@@ -285,8 +285,10 @@ window.delP=async id=>{if(confirm('यह प्रोडक्ट हमेश�
 let PF=[];
 const gal=p=>p.imgs?.length?p.imgs:(im(p)?[im(p)]:[]);
 const shrink=f=>new Promise(r=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const k=Math.min(1,1200/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>r(b||f),'image/jpeg',.82)};i.onerror=()=>r(f);i.src=u});
-const upload=async f=>{const fd=new FormData();fd.append('file',await shrink(f));fd.append('upload_preset',CLOUDINARY.uploadPreset);
-const j=await(await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY.cloudName}/image/upload`,{method:'POST',body:fd})).json();
+const upload=async f=>{const b=await shrink(f),url=`https://api.cloudinary.com/v1_1/${CLOUDINARY.cloudName}/image/upload`;
+const send=async id=>{const fd=new FormData();fd.append('file',b,'photo.jpg');fd.append('upload_preset',CLOUDINARY.uploadPreset);if(id)fd.append('public_id',id);return(await fetch(url,{method:'POST',body:fd})).json()};
+let j=await send('p_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8));
+if(!j.secure_url)j=await send('');
 if(!j.secure_url)throw new Error(j.error?.message||'फ़ोटो अपलोड नहीं हुई');return j.secure_url};
 const KIDS=['0-1 Month','1-3 Months','3-6 Months','6-12 Months','1-2 Years','2-3 Years','3-4 Years','4-5 Years','5-6 Years','6-7 Years','7-8 Years','8-9 Years','9-10 Years','10-11 Years','11-12 Years','12-13 Years'],ADULT=['XS','S','M','L','XL','XXL','Free Size'],SIZES=[...KIDS,...ADULT];
 let SZ={};
@@ -302,8 +304,9 @@ const thumbs=()=>{const t=$('#pth');if(t)t.innerHTML=PF.map((u,i)=>thumb(u,'rmIm
 window.rmImg=i=>{PF.splice(i,1);thumbs()};
 window.rmNew=i=>{URL.revokeObjectURL(PN[i].pv);PN.splice(i,1);thumbs()};
 window.pickPics=()=>$('#pf').click();
-window.addPics=el=>{const room=Math.max(10-PF.length-PN.length,0),fs=[...el.files];
-fs.slice(0,room).forEach(f=>PN.push({f,pv:URL.createObjectURL(f)}));if(fs.length>room)toast('ज़्यादा से ज़्यादा 10 फ़ोटो');el.value='';thumbs()};
+window.addPics=async el=>{const room=Math.max(10-PF.length-PN.length,0),fs=[...el.files].slice(0,room);if(el.files.length>room)toast('ज़्यादा से ज़्यादा 10 फ़ोटो');
+for(const f of fs){const b=new Blob([await f.arrayBuffer()],{type:f.type||'image/jpeg'});PN.push({f:b,pv:URL.createObjectURL(b)})}
+el.value='';thumbs()};
 const gallery=p=>{const g=gal(p);if(!g.length)return '<div class="w-full h-56 rounded-2xl mb-3 bg-gray-100"></div>';
 return `<img id="mainimg" src="${esc(g[0])}" data-i="0" alt="" onclick="openViewer('${p.id}',+this.dataset.i)" class="w-full h-56 object-cover rounded-2xl bg-gray-100 cursor-zoom-in">${g.length>1?`<div class="flex gap-2 overflow-x-auto py-2 mb-1">${g.map((u,i)=>`<img src="${esc(u)}" alt="" onclick="pick(this,${i})" class="w-14 h-14 rounded-lg object-cover shrink-0 border-2 ${i?'border-transparent':'border-primary'}">`).join('')}</div>`:'<div class="mb-3"></div>'}`};
 window.pick=(el,i)=>{const m=$('#mainimg');m.src=el.src;m.dataset.i=i;[...el.parentElement.children].forEach(c=>{c.classList.toggle('border-primary',c===el);c.classList.toggle('border-transparent',c!==el)})};
