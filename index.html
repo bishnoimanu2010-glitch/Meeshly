@@ -2,20 +2,13 @@
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
-<script>
-// Meeshly - सिर्फ App में खुलेगी
-if (!window.location.search.includes("from=app") && !window.matchMedia('(display-mode: standalone)').matches) {
-  document.write("<h2 style='text-align:center;margin-top:100px;font-family:sans-serif'>Please Open in Meeshly App</h2>");
-  throw new Error("Open in App");
-}
-</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FF6B35">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Meeshly</title>
+<title>MyShop Pro</title>
 <link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>tailwind.config={theme:{extend:{colors:{primary:'#FF6B35',ink:'#2D3748'},fontFamily:{sans:['Hind','system-ui','sans-serif']}}}}</script>
@@ -60,7 +53,7 @@ const toast=m=>{const t=$('#toast');t.textContent=tr(m);t.style.opacity=1;clearT
 const closeModal=()=>{const m=$('#modal');if(!m)return;if(history.state?.m)history.back();else m.remove()};
 const modal=h=>{const had=!!$('#modal');$('#modal')?.remove();const d=document.createElement('div');d.id='modal';d.className='fixed inset-0 z-50 bg-black/50 flex items-end justify-center';
 d.innerHTML=`<div class="bg-white w-full max-w-md rounded-t-3xl max-h-[92vh] overflow-y-auto p-5 relative"><button onclick="closeModal()" aria-label="Close" class="absolute right-4 top-2 text-3xl text-gray-400">×</button>${h}</div>`;
-d.onclick=e=>{if(e.target===d)closeModal()};document.body.appendChild(d);if(!had)history.pushState({p:S.page,m:1},'');trDom(d)};
+d.onclick=e=>{if(e.target===d)closeModal()};document.body.appendChild(d);if(!had)history.pushState({p:S.page,id:S.pid,m:1},'','#'+S.page+'-m'+Date.now()%100000);trDom(d)};
 const sub=(q,fn)=>S.unsubs.push(onSnapshot(q,fn,e=>console.error(e.code)));
 const total=()=>S.cart.reduce((s,c)=>s+c.price*c.qty,0);
 const ADMINS=['bishnoimanu2010@gmail.com','mkstarbishnoi@gmail.com'];
@@ -71,7 +64,7 @@ const uname=()=>S.me?.name||(S.user?.email||'User').split('@')[0];
 function authPage(){authPage0();trDom($('#app'))}
 function authPage0(){document.documentElement.dataset.pg='auth';
 $('#nav').classList.add('hidden');
-$('#app').innerHTML=`<div class="p-6 pt-12"><div class="text-right mb-6"><select onchange="setLang(this.value)" class="border rounded-lg p-1.5 bg-white">${langOpts()}</select></div><h1 class="text-4xl font-bold text-primary text-center">Meeshly</h1>
+$('#app').innerHTML=`<div class="p-6 pt-12"><div class="text-right mb-6"><select onchange="setLang(this.value)" class="border rounded-lg p-1.5 bg-white">${langOpts()}</select></div><h1 class="text-4xl font-bold text-primary text-center">MyShop Pro</h1>
 <p class="text-center text-gray-500 mt-1 mb-8">${mode==='login'?'अपने खाते में लॉगिन करें':'नया खाता बनाएँ'}</p>
 <div class="space-y-3">${mode==='signup'?'<input id="n" placeholder="आपका नाम" class="inp"><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="मोबाइल नंबर (10 अंक)" class="inp">'+CAP():''}
 <input id="e" type="email" placeholder="Email" class="inp"><input id="p" type="password" placeholder="Password (कम से कम 6 अक्षर)" class="inp">
@@ -80,7 +73,7 @@ $('#app').innerHTML=`<div class="p-6 pt-12"><div class="text-right mb-6"><select
 window.setMode=m=>{mode=m;authPage()};
 // ---------- भाषा (11), सेटिंग, बॉट-जाँच ----------
 const LANGS=[['hi','हिन्दी'],['en','English'],['gu','ગુજરાતી'],['mr','मराठी'],['pa','ਪੰਜਾਬੀ'],['bn','বাংলা'],['ta','தமிழ்'],['te','తెలుగు'],['kn','ಕನ್ನಡ'],['ur','اردو'],['ml','മലയാളം']];
-const K='Home|Cart|Orders|Account|Add to cart|Buy now|Checkout|Place order|Total|Logout|Login|Sign up|प्रोडक्ट खोजें…|साइज़ / विकल्प चुनें|प्रोडक्ट की जानकारी|और प्रोडक्ट देखें|सेटिंग्स|भाषा'.split('|'),TR=Object.fromEntries(Object.entries({en:'Home|Cart|Orders|Account|Add to cart|Buy now|Checkout|Place order|Total|Logout|Login|Sign up|Search products…|Choose size / option|Product details|More products|Settings|Language',gu:'હોમ|કાર્ટ|ઓર્ડર|ખાતું|કાર્ટમાં ઉમેરો|હમણાં ખરીદો|ચેકઆઉટ|ઓર્ડર આપો|કુલ|લૉગઆઉટ|લૉગિન|સાઇન અપ|પ્રોડક્ટ શોધો…|સાઇઝ / વિકલ્પ પસંદ કરો|પ્રોડક્ટની માહિતી|વધુ પ્રોડક્ટ જુઓ|સેટિંગ્સ|ભાષા',mr:'होम|कार्ट|ऑर्डर|खाते|कार्टमध्ये जोडा|आत्ताच खरेदी करा|चेकआउट|ऑर्डर द्या|एकूण|लॉगआउट|लॉगिन|साइन अप|उत्पादन शोधा…|साइज / पर्याय निवडा|उत्पादनाची माहिती|आणखी उत्पादने पहा|सेटिंग्ज|भाषा',pa:'ਹੋਮ|ਕਾਰਟ|ਆਰਡਰ|ਖਾਤਾ|ਕਾਰਟ ਵਿੱਚ ਪਾਓ|ਹੁਣੇ ਖਰੀਦੋ|ਚੈੱਕਆਊਟ|ਆਰਡਰ ਕਰੋ|ਕੁੱਲ|ਲੌਗਆਊਟ|ਲੌਗਇਨ|ਸਾਈਨ ਅੱਪ|ਪ੍ਰੋਡਕਟ ਲੱਭੋ…|ਸਾਈਜ਼ / ਵਿਕਲਪ ਚੁਣੋ|ਪ੍ਰੋਡਕਟ ਦੀ ਜਾਣਕਾਰੀ|ਹੋਰ ਪ੍ਰੋਡਕਟ ਵੇਖੋ|ਸੈਟਿੰਗਾਂ|ਭਾਸ਼ਾ',bn:'হোম|কার্ট|অর্ডার|অ্যাকাউন্ট|কার্টে যোগ করুন|এখনই কিনুন|চেকআউট|অর্ডার করুন|মোট|লগআউট|লগইন|সাইন আপ|পণ্য খুঁজুন…|সাইজ / বিকল্প বেছে নিন|পণ্যের তথ্য|আরও পণ্য দেখুন|সেটিংস|ভাষা',ta:'முகப்பு|கார்ட்|ஆர்டர்கள்|கணக்கு|கார்ட்டில் சேர்|இப்போதே வாங்கு|செக்அவுட்|ஆர்டர் செய்|மொத்தம்|வெளியேறு|உள்நுழை|பதிவு செய்|பொருட்களைத் தேடு…|அளவு / விருப்பத்தைத் தேர்வு செய்|பொருள் விவரம்|மேலும் பொருட்கள்|அமைப்புகள்|மொழி',te:'హోమ్|కార్ట్|ఆర్డర్లు|ఖాతా|కార్ట్‌కు జోడించు|ఇప్పుడే కొనండి|చెక్అవుట్|ఆర్డర్ చేయండి|మొత్తం|లాగ్అవుట్|లాగిన్|సైన్ అప్|ఉత్పత్తులను వెతకండి…|సైజ్ / ఎంపికను ఎంచుకోండి|ఉత్పత్తి వివరాలు|మరిన్ని ఉత్పత్తులు చూడండి|సెట్టింగ్‌లు|భాష',kn:'ಹೋಮ್|ಕಾರ್ಟ್|ಆರ್ಡರ್‌ಗಳು|ಖಾತೆ|ಕಾರ್ಟ್‌ಗೆ ಸೇರಿಸಿ|ಈಗಲೇ ಖರೀದಿಸಿ|ಚೆಕ್‌ಔಟ್|ಆರ್ಡರ್ ಮಾಡಿ|ಒಟ್ಟು|ಲಾಗ್‌ಔಟ್|ಲಾಗಿನ್|ಸೈನ್ ಅಪ್|ಉತ್ಪನ್ನಗಳನ್ನು ಹುಡುಕಿ…|ಗಾತ್ರ / ಆಯ್ಕೆ ಆರಿಸಿ|ಉತ್ಪನ್ನದ ಮಾಹಿತಿ|ಇನ್ನಷ್ಟು ಉತ್ಪನ್ನಗಳು|ಸೆಟ್ಟಿಂಗ್‌ಗಳು|ಭಾಷೆ',ur:'ہوم|کارٹ|آرڈرز|اکاؤنٹ|کارٹ میں شامل کریں|ابھی خریدیں|چیک آؤٹ|آرڈر کریں|کل|لاگ آؤٹ|لاگ اِن|سائن اپ|مصنوعات تلاش کریں…|سائز / آپشن منتخب کریں|مصنوعات کی تفصیل|مزید مصنوعات دیکھیں|ترتیبات|زبان',ml:'ഹോം|കാർട്ട്|ഓർഡറുകൾ|അക്കൗണ്ട്|കാർട്ടിൽ ചേർക്കുക|ഇപ്പോൾ വാങ്ങുക|ചെക്ക്ഔട്ട്|ഓർഡർ ചെയ്യുക|ആകെ|ലോഗൗട്ട്|ലോഗിൻ|സൈൻ അപ്പ്|ഉൽപ്പന്നങ്ങൾ തിരയുക…|വലുപ്പം / ഓപ്ഷൻ തിരഞ്ഞെടുക്കുക|ഉൽപ്പന്ന വിവരം|കൂടുതൽ ഉൽപ്പന്നങ്ങൾ|ക്രമീകരണങ്ങൾ|ഭാഷ'}).map(([a,b])=>[a,b.split('|')]));
+const K='Home|Cart|Orders|Account|Add to cart|Buy now|Checkout|Place order|Total|Logout|Login|Sign up|प्रोडक्ट खोजें…|साइज़ / विकल्प चुनें|प्रोडक्ट की जानकारी|और प्रोडक्ट देखें|सेटिंग्स|भाषा|My Cart|My Orders|My Account|आपका cart खाली है|अभी कोई ऑर्डर नहीं है|ऑर्डर कैंसल करें|डिलीवरी का पता|+ नया पता जोड़ें|मेरे पते|पासवर्ड भूल गए?|नया खाता बनाएँ|पहले से खाता है? Login|प्रोफ़ाइल|बदलें|Save|Cart में जुड़ गया|पहले साइज़ चुनें|ऑर्डर हो गया ✅|ऑर्डर कैंसल हो गया|सेव हो गया|ईमेल या पासवर्ड गलत है|डिलीवरी का पता चुनें|डिलीवरी पर भुगतान|अपने खाते में लॉगिन करें'.split('|'),TR=Object.fromEntries(Object.entries({en:'Home|Cart|Orders|Account|Add to cart|Buy now|Checkout|Place order|Total|Logout|Login|Sign up|Search products…|Choose size / option|Product details|More products|Settings|Language|My Cart|My Orders|My Account|Your cart is empty|No orders yet|Cancel order|Delivery address|+ Add new address|My addresses|Forgot password?|Create new account|Already have an account? Login|Profile|Change|Save|Added to cart|Choose a size first|Order placed ✅|Order cancelled|Saved|Wrong email or password|Choose a delivery address|Pay on delivery|Log in to your account',gu:'હોમ|કાર્ટ|ઓર્ડર|ખાતું|કાર્ટમાં ઉમેરો|હમણાં ખરીદો|ચેકઆઉટ|ઓર્ડર આપો|કુલ|લૉગઆઉટ|લૉગિન|સાઇન અપ|પ્રોડક્ટ શોધો…|સાઇઝ / વિકલ્પ પસંદ કરો|પ્રોડક્ટની માહિતી|વધુ પ્રોડક્ટ જુઓ|સેટિંગ્સ|ભાષા|મારી કાર્ટ|મારા ઓર્ડર|મારું ખાતું|તમારી કાર્ટ ખાલી છે|હજી કોઈ ઓર્ડર નથી|ઓર્ડર રદ કરો|ડિલિવરી સરનામું|+ નવું સરનામું ઉમેરો|મારા સરનામાં|પાસવર્ડ ભૂલી ગયા?|નવું ખાતું બનાવો|ખાતું છે? લૉગિન|પ્રોફાઇલ|બદલો|સેવ કરો|કાર્ટમાં ઉમેર્યું|પહેલા સાઇઝ પસંદ કરો|ઓર્ડર થઈ ગયો ✅|ઓર્ડર રદ થયો|સેવ થયું|ઇમેઇલ અથવા પાસવર્ડ ખોટો છે|ડિલિવરી સરનામું પસંદ કરો|ડિલિવરી પર ચુકવણી|તમારા ખાતામાં લૉગિન કરો',mr:'होम|कार्ट|ऑर्डर|खाते|कार्टमध्ये जोडा|आत्ताच खरेदी करा|चेकआउट|ऑर्डर द्या|एकूण|लॉगआउट|लॉगिन|साइन अप|उत्पादन शोधा…|साइज / पर्याय निवडा|उत्पादनाची माहिती|आणखी उत्पादने पहा|सेटिंग्ज|भाषा|माझी कार्ट|माझे ऑर्डर|माझे खाते|तुमची कार्ट रिकामी आहे|अजून ऑर्डर नाहीत|ऑर्डर रद्द करा|डिलिव्हरी पत्ता|+ नवीन पत्ता जोडा|माझे पत्ते|पासवर्ड विसरलात?|नवीन खाते तयार करा|खाते आहे? लॉगिन|प्रोफाइल|बदला|सेव्ह करा|कार्टमध्ये जोडले|आधी साइज निवडा|ऑर्डर झाली ✅|ऑर्डर रद्द झाली|सेव्ह झाले|ईमेल किंवा पासवर्ड चुकीचा आहे|डिलिव्हरी पत्ता निवडा|डिलिव्हरीवर पेमेंट|तुमच्या खात्यात लॉगिन करा',pa:'ਹੋਮ|ਕਾਰਟ|ਆਰਡਰ|ਖਾਤਾ|ਕਾਰਟ ਵਿੱਚ ਪਾਓ|ਹੁਣੇ ਖਰੀਦੋ|ਚੈੱਕਆਊਟ|ਆਰਡਰ ਕਰੋ|ਕੁੱਲ|ਲੌਗਆਊਟ|ਲੌਗਇਨ|ਸਾਈਨ ਅੱਪ|ਪ੍ਰੋਡਕਟ ਲੱਭੋ…|ਸਾਈਜ਼ / ਵਿਕਲਪ ਚੁਣੋ|ਪ੍ਰੋਡਕਟ ਦੀ ਜਾਣਕਾਰੀ|ਹੋਰ ਪ੍ਰੋਡਕਟ ਵੇਖੋ|ਸੈਟਿੰਗਾਂ|ਭਾਸ਼ਾ|ਮੇਰਾ ਕਾਰਟ|ਮੇਰੇ ਆਰਡਰ|ਮੇਰਾ ਖਾਤਾ|ਤੁਹਾਡਾ ਕਾਰਟ ਖਾਲੀ ਹੈ|ਹਾਲੇ ਕੋਈ ਆਰਡਰ ਨਹੀਂ|ਆਰਡਰ ਰੱਦ ਕਰੋ|ਡਿਲੀਵਰੀ ਪਤਾ|+ ਨਵਾਂ ਪਤਾ ਜੋੜੋ|ਮੇਰੇ ਪਤੇ|ਪਾਸਵਰਡ ਭੁੱਲ ਗਏ?|ਨਵਾਂ ਖਾਤਾ ਬਣਾਓ|ਖਾਤਾ ਹੈ? ਲੌਗਇਨ|ਪ੍ਰੋਫਾਈਲ|ਬਦਲੋ|ਸੇਵ ਕਰੋ|ਕਾਰਟ ਵਿੱਚ ਜੋੜਿਆ|ਪਹਿਲਾਂ ਸਾਈਜ਼ ਚੁਣੋ|ਆਰਡਰ ਹੋ ਗਿਆ ✅|ਆਰਡਰ ਰੱਦ ਹੋ ਗਿਆ|ਸੇਵ ਹੋ ਗਿਆ|ਈਮੇਲ ਜਾਂ ਪਾਸਵਰਡ ਗਲਤ ਹੈ|ਡਿਲੀਵਰੀ ਪਤਾ ਚੁਣੋ|ਡਿਲੀਵਰੀ ਤੇ ਭੁਗਤਾਨ|ਆਪਣੇ ਖਾਤੇ ਵਿੱਚ ਲੌਗਇਨ ਕਰੋ',bn:'হোম|কার্ট|অর্ডার|অ্যাকাউন্ট|কার্টে যোগ করুন|এখনই কিনুন|চেকআউট|অর্ডার করুন|মোট|লগআউট|লগইন|সাইন আপ|পণ্য খুঁজুন…|সাইজ / বিকল্প বেছে নিন|পণ্যের তথ্য|আরও পণ্য দেখুন|সেটিংস|ভাষা|আমার কার্ট|আমার অর্ডার|আমার অ্যাকাউন্ট|আপনার কার্ট খালি|এখনও কোনো অর্ডার নেই|অর্ডার বাতিল করুন|ডেলিভারির ঠিকানা|+ নতুন ঠিকানা যোগ করুন|আমার ঠিকানা|পাসওয়ার্ড ভুলে গেছেন?|নতুন অ্যাকাউন্ট খুলুন|অ্যাকাউন্ট আছে? লগইন|প্রোফাইল|বদলান|সেভ করুন|কার্টে যোগ হয়েছে|আগে সাইজ বেছে নিন|অর্ডার হয়েছে ✅|অর্ডার বাতিল হয়েছে|সেভ হয়েছে|ইমেল বা পাসওয়ার্ড ভুল|ডেলিভারির ঠিকানা বেছে নিন|ডেলিভারিতে পেমেন্ট|আপনার অ্যাকাউন্টে লগইন করুন',ta:'முகப்பு|கார்ட்|ஆர்டர்கள்|கணக்கு|கார்ட்டில் சேர்|இப்போதே வாங்கு|செக்அவுட்|ஆர்டர் செய்|மொத்தம்|வெளியேறு|உள்நுழை|பதிவு செய்|பொருட்களைத் தேடு…|அளவு / விருப்பத்தைத் தேர்வு செய்|பொருள் விவரம்|மேலும் பொருட்கள்|அமைப்புகள்|மொழி|என் கார்ட்|என் ஆர்டர்கள்|என் கணக்கு|உங்கள் கார்ட் காலியாக உள்ளது|இன்னும் ஆர்டர்கள் இல்லை|ஆர்டரை ரத்து செய்|டெலிவரி முகவரி|+ புதிய முகவரி சேர்|என் முகவரிகள்|கடவுச்சொல் மறந்துவிட்டதா?|புதிய கணக்கை உருவாக்கு|கணக்கு உள்ளதா? உள்நுழை|சுயவிவரம்|மாற்று|சேமி|கார்ட்டில் சேர்க்கப்பட்டது|முதலில் அளவைத் தேர்வு செய்|ஆர்டர் செய்யப்பட்டது ✅|ஆர்டர் ரத்து செய்யப்பட்டது|சேமிக்கப்பட்டது|மின்னஞ்சல் அல்லது கடவுச்சொல் தவறு|டெலிவரி முகவரியைத் தேர்வு செய்|டெலிவரியில் பணம் செலுத்து|உங்கள் கணக்கில் உள்நுழை',te:'హోమ్|కార్ట్|ఆర్డర్లు|ఖాతా|కార్ట్‌కు జోడించు|ఇప్పుడే కొనండి|చెక్అవుట్|ఆర్డర్ చేయండి|మొత్తం|లాగ్అవుట్|లాగిన్|సైన్ అప్|ఉత్పత్తులను వెతకండి…|సైజ్ / ఎంపికను ఎంచుకోండి|ఉత్పత్తి వివరాలు|మరిన్ని ఉత్పత్తులు చూడండి|సెట్టింగ్‌లు|భాష|నా కార్ట్|నా ఆర్డర్లు|నా ఖాతా|మీ కార్ట్ ఖాళీగా ఉంది|ఇంకా ఆర్డర్లు లేవు|ఆర్డర్ రద్దు చేయండి|డెలివరీ చిరునామా|+ కొత్త చిరునామా జోడించండి|నా చిరునామాలు|పాస్‌వర్డ్ మర్చిపోయారా?|కొత్త ఖాతా సృష్టించండి|ఖాతా ఉందా? లాగిన్|ప్రొఫైల్|మార్చండి|సేవ్ చేయండి|కార్ట్‌కు జోడించబడింది|ముందు సైజ్ ఎంచుకోండి|ఆర్డర్ అయింది ✅|ఆర్డర్ రద్దయింది|సేవ్ అయింది|ఇమెయిల్ లేదా పాస్‌వర్డ్ తప్పు|డెలివరీ చిరునామా ఎంచుకోండి|డెలివరీపై చెల్లింపు|మీ ఖాతాలో లాగిన్ అవ్వండి',kn:'ಹೋಮ್|ಕಾರ್ಟ್|ಆರ್ಡರ್‌ಗಳು|ಖಾತೆ|ಕಾರ್ಟ್‌ಗೆ ಸೇರಿಸಿ|ಈಗಲೇ ಖರೀದಿಸಿ|ಚೆಕ್‌ಔಟ್|ಆರ್ಡರ್ ಮಾಡಿ|ಒಟ್ಟು|ಲಾಗ್‌ಔಟ್|ಲಾಗಿನ್|ಸೈನ್ ಅಪ್|ಉತ್ಪನ್ನಗಳನ್ನು ಹುಡುಕಿ…|ಗಾತ್ರ / ಆಯ್ಕೆ ಆರಿಸಿ|ಉತ್ಪನ್ನದ ಮಾಹಿತಿ|ಇನ್ನಷ್ಟು ಉತ್ಪನ್ನಗಳು|ಸೆಟ್ಟಿಂಗ್‌ಗಳು|ಭಾಷೆ|ನನ್ನ ಕಾರ್ಟ್|ನನ್ನ ಆರ್ಡರ್‌ಗಳು|ನನ್ನ ಖಾತೆ|ನಿಮ್ಮ ಕಾರ್ಟ್ ಖಾಲಿಯಾಗಿದೆ|ಇನ್ನೂ ಆರ್ಡರ್‌ಗಳಿಲ್ಲ|ಆರ್ಡರ್ ರದ್ದುಮಾಡಿ|ಡೆಲಿವರಿ ವಿಳಾಸ|+ ಹೊಸ ವಿಳಾಸ ಸೇರಿಸಿ|ನನ್ನ ವಿಳಾಸಗಳು|ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿರಾ?|ಹೊಸ ಖಾತೆ ತೆರೆಯಿರಿ|ಖಾತೆ ಇದೆಯೇ? ಲಾಗಿನ್|ಪ್ರೊಫೈಲ್|ಬದಲಿಸಿ|ಉಳಿಸಿ|ಕಾರ್ಟ್‌ಗೆ ಸೇರಿಸಲಾಗಿದೆ|ಮೊದಲು ಗಾತ್ರ ಆರಿಸಿ|ಆರ್ಡರ್ ಆಯಿತು ✅|ಆರ್ಡರ್ ರದ್ದಾಯಿತು|ಉಳಿಸಲಾಗಿದೆ|ಇಮೇಲ್ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ|ಡೆಲಿವರಿ ವಿಳಾಸ ಆರಿಸಿ|ಡೆಲಿವರಿ ವೇಳೆ ಪಾವತಿ|ನಿಮ್ಮ ಖಾತೆಗೆ ಲಾಗಿನ್ ಆಗಿ',ur:'ہوم|کارٹ|آرڈرز|اکاؤنٹ|کارٹ میں شامل کریں|ابھی خریدیں|چیک آؤٹ|آرڈر کریں|کل|لاگ آؤٹ|لاگ اِن|سائن اپ|مصنوعات تلاش کریں…|سائز / آپشن منتخب کریں|مصنوعات کی تفصیل|مزید مصنوعات دیکھیں|ترتیبات|زبان|میرا کارٹ|میرے آرڈرز|میرا اکاؤنٹ|آپ کا کارٹ خالی ہے|ابھی کوئی آرڈر نہیں|آرڈر منسوخ کریں|ڈیلیوری کا پتہ|+ نیا پتہ شامل کریں|میرے پتے|پاس ورڈ بھول گئے؟|نیا اکاؤنٹ بنائیں|اکاؤنٹ ہے؟ لاگ اِن|پروفائل|تبدیل کریں|محفوظ کریں|کارٹ میں شامل ہو گیا|پہلے سائز منتخب کریں|آرڈر ہو گیا ✅|آرڈر منسوخ ہو گیا|محفوظ ہو گیا|ای میل یا پاس ورڈ غلط ہے|ڈیلیوری کا پتہ منتخب کریں|ڈیلیوری پر ادائیگی|اپنے اکاؤنٹ میں لاگ اِن کریں',ml:'ഹോം|കാർട്ട്|ഓർഡറുകൾ|അക്കൗണ്ട്|കാർട്ടിൽ ചേർക്കുക|ഇപ്പോൾ വാങ്ങുക|ചെക്ക്ഔട്ട്|ഓർഡർ ചെയ്യുക|ആകെ|ലോഗൗട്ട്|ലോഗിൻ|സൈൻ അപ്പ്|ഉൽപ്പന്നങ്ങൾ തിരയുക…|വലുപ്പം / ഓപ്ഷൻ തിരഞ്ഞെടുക്കുക|ഉൽപ്പന്ന വിവരം|കൂടുതൽ ഉൽപ്പന്നങ്ങൾ|ക്രമീകരണങ്ങൾ|ഭാഷ|എന്റെ കാർട്ട്|എന്റെ ഓർഡറുകൾ|എന്റെ അക്കൗണ്ട്|നിങ്ങളുടെ കാർട്ട് ശൂന്യമാണ്|ഇതുവരെ ഓർഡറുകളില്ല|ഓർഡർ റദ്ദാക്കുക|ഡെലിവറി വിലാസം|+ പുതിയ വിലാസം ചേർക്കുക|എന്റെ വിലാസങ്ങൾ|പാസ്‌വേഡ് മറന്നോ?|പുതിയ അക്കൗണ്ട് ഉണ്ടാക്കുക|അക്കൗണ്ട് ഉണ്ടോ? ലോഗിൻ|പ്രൊഫൈൽ|മാറ്റുക|സേവ് ചെയ്യുക|കാർട്ടിൽ ചേർത്തു|ആദ്യം വലുപ്പം തിരഞ്ഞെടുക്കുക|ഓർഡർ ചെയ്തു ✅|ഓർഡർ റദ്ദാക്കി|സേവ് ചെയ്തു|ഇമെയിൽ അല്ലെങ്കിൽ പാസ്‌വേഡ് തെറ്റാണ്|ഡെലിവറി വിലാസം തിരഞ്ഞെടുക്കുക|ഡെലിവറിയിൽ പേയ്‌മെന്റ്|നിങ്ങളുടെ അക്കൗണ്ടിൽ ലോഗിൻ ചെയ്യുക'}).map(([a,b])=>[a,b.split('|')]));
 let LANG=(()=>{try{return localStorage.getItem('lang')||'hi'}catch{return 'hi'}})();if(!TR[LANG]&&LANG!=='hi')LANG='hi';
 const applyDir=()=>{document.documentElement.dir=LANG==='ur'?'rtl':'ltr';document.documentElement.lang=LANG};applyDir();
 const tr=x=>{if(LANG==='hi')return x;const i=K.indexOf(String(x).trim());return i<0?x:(TR[LANG][i]||x)};
@@ -178,7 +171,7 @@ const empty=(i,t)=>`<div class="text-center text-gray-400 py-20 px-6"><div class
 
 // ---------- home ----------
 const cats=()=>['All',...new Set(S.products.filter(p=>p.isActive!==false).map(p=>p.category).filter(Boolean))];
-function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded-b-3xl"><p class="text-sm opacity-90">नमस्ते ${esc(uname())}</p><h1 class="text-2xl font-bold mb-3">Meeshly</h1>
+function home(){return `<div class="bg-primary text-white px-4 pt-5 pb-4 rounded-b-3xl"><p class="text-sm opacity-90">नमस्ते ${esc(uname())}</p><h1 class="text-2xl font-bold mb-3">MyShop Pro</h1>
 <input id="q" type="search" enterkeyhint="search" autocomplete="off" value="${esc(S.q)}" oninput="setQ(this.value)" placeholder="प्रोडक्ट खोजें…" class="w-full p-3 rounded-xl text-ink focus:outline-none"></div>
 <div class="flex gap-2 overflow-x-auto px-4 py-3">${cats().map(c=>`<button type="button" data-c="${esc(c)}" class="chip ${S.cat===c?'sel':''}">${esc(c)}</button>`).join('')}</div>
 <div id="grid" class="grid grid-cols-2 gap-3 px-4"></div>`}
@@ -191,7 +184,7 @@ g.innerHTML=l.length?l.map(p=>`<div role="button" tabindex="0" data-id="${esc(p.
 window.setQ=v=>{S.q=v;renderGrid()};
 window.setCat=c=>{S.cat=c;render()};
 
-window.openProduct=id=>{if(!S.products.find(x=>x.id===id))return;S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;history.pushState({p:'product',id},'','#product');S.pid=id;S.vi=-1;S.page='product';render();$('#app').scrollTop=0};
+window.openProduct=id=>{if(!S.products.find(x=>x.id===id))return;S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;history.pushState({p:'product',id},'','#product-'+id);S.pid=id;S.vi=-1;S.page='product';render();$('#app').scrollTop=0};
 window.addCart=async(id,go)=>{const p=S.products.find(x=>x.id===id),vi=S.vi,v=p.variants?.[vi]||null;
 if(p.variants?.length&&!v){$('#opts')?.scrollIntoView({behavior:'smooth',block:'center'});return toast('पहले साइज़ चुनें')}
 const cid=id+'_'+(v?vi:'x'),ex=S.cart.find(c=>c.id===cid),ref=doc(db,'users',S.user.uid,'cart',cid);
@@ -200,12 +193,13 @@ if(go)nav('cart');else closeModal();toast('Cart में जुड़ गया
 
 // ---------- प्रोडक्ट का पूरा पेज ----------
 const card=p=>`<div role="button" tabindex="0" data-id="${esc(p.id)}" class="bg-white rounded-2xl overflow-hidden shadow-sm cursor-pointer active:scale-95 transition"><img src="${esc(im(p))}" alt="" loading="lazy" class="w-full h-36 object-cover bg-gray-100 pointer-events-none" onerror="this.style.visibility='hidden'"><div class="p-3"><p class="text-sm font-medium truncate">${esc(p.name)}</p><p class="font-bold text-primary">${fmt(price(p))}</p></div></div>`;
+window.goBack=()=>{if(history.length>1)history.back();else nav('home')};
 window.pgScroll=el=>{const c=$('#pgc');if(c)c.textContent=(Math.round(el.scrollLeft/el.clientWidth)+1)+' / '+el.children.length};
 function product(){const p=S.products.find(x=>x.id===S.pid);
-if(!p)return `<div class="p-4"><button onclick="history.back()" class="text-2xl">←</button>${empty('😕','यह प्रोडक्ट अब उपलब्ध नहीं है')}</div>`;
+if(!p)return `<div class="p-4"><button onclick="goBack()" class="text-2xl">←</button>${empty('😕','यह प्रोडक्ट अब उपलब्ध नहीं है')}</div>`;
 const g=gal(p),v=p.variants||[],sv=v[S.vi],pr=sv?sv.price:price(p),mrp=p.price;
 const more=S.products.filter(x=>x.id!==p.id&&x.isActive!==false).sort((a,b)=>(b.category===p.category)-(a.category===p.category)||secs(b)-secs(a));
-return `<div class="relative"><button onclick="history.back()" aria-label="पीछे" class="absolute top-3 left-3 z-10 bg-white/90 rounded-full w-10 h-10 text-xl shadow">←</button>
+return `<div class="relative"><button onclick="goBack()" aria-label="पीछे" class="absolute top-3 left-3 z-10 bg-white/90 rounded-full w-10 h-10 text-xl shadow">←</button>
 <div class="flex overflow-x-auto snap-x snap-mandatory" onscroll="pgScroll(this)" style="scrollbar-width:none">${g.length?g.map((u,i)=>`<img src="${esc(u)}" alt="" onclick="openViewer('${p.id}',${i})" class="w-full shrink-0 snap-center h-80 object-cover bg-gray-100 cursor-zoom-in">`).join(''):'<div class="w-full shrink-0 h-80 bg-gray-100"></div>'}</div>
 ${g.length>1?`<span id="pgc" class="absolute bottom-3 right-3 bg-black/60 text-white text-xs rounded-full px-2 py-1">1 / ${g.length}</span>`:''}</div>
 <div class="bg-white p-4"><h1 class="text-lg font-semibold">${esc(p.name)}</h1>
@@ -326,7 +320,7 @@ window.openViewer=(id,i)=>{const p=S.products.find(x=>x.id===id);if(!p)return;V.
 const d=document.createElement('div');d.id='viewer';d.className='fixed inset-0 z-[70] bg-black flex items-center justify-center select-none';
 d.innerHTML=`<img id="vimg" alt="" draggable="false" class="max-w-full max-h-full" style="touch-action:none"><b id="vcnt" class="absolute top-4 left-4 text-white text-sm"></b><button onclick="closeViewer()" aria-label="बंद करें" class="absolute top-2 right-4 text-white text-4xl">×</button>
 ${V.list.length>1?'<button onclick="vgo(-1)" aria-label="पिछली" class="absolute left-1 top-1/2 text-white text-5xl px-2">‹</button><button onclick="vgo(1)" aria-label="अगली" class="absolute right-1 top-1/2 text-white text-5xl px-2">›</button>':''}`;
-document.body.appendChild(d);history.pushState({p:S.page,v:1},'');vshow();
+document.body.appendChild(d);history.pushState({p:S.page,id:S.pid,v:1},'','#v'+Date.now()%100000);vshow();
 const m=$('#vimg'),P=new Map();let d0=0,s0=1,sx=0,lt=0,mv=0;
 const dist=()=>{const[a,b]=[...P.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
 m.onpointerdown=e=>{m.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});mv=0;if(P.size===2){d0=dist();s0=V.s}else sx=e.clientX};
@@ -361,7 +355,7 @@ if(e.key==='Enter'&&e.target.dataset?.id){e.preventDefault();openProduct(e.targe
 // बैक बटन: ऐप बंद नहीं होगा, सिर्फ़ पिछले पेज या खुली विंडो पर जाएगा
 addEventListener('popstate',e=>{if($('#viewer')){$('#viewer').remove();return}
 const st=e.state||{},p=st.p||'home';$('#modal')?.remove();
-if(st.m){history.replaceState({p,id:st.id},'','#'+p);return}
+if(st.m){history.replaceState({p,id:st.id},'','#'+p+(st.id?'-'+st.id:''));return}
 if(!S.user||!S.me)return;
 const same=p===S.page&&(!st.id||st.id===S.pid);if(!same){S.sc[sk(S.page,S.pid)]=$('#app').scrollTop;S.page=p;if(st.id){S.pid=st.id;S.vi=-1}}
 render();if(!same)$('#app').scrollTop=S.sc[sk(p,st.id)]||0});
